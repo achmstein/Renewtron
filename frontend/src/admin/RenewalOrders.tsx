@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { api, type RenewalOrderRow } from '../api/client'
-import { Pagination, usePageParam } from './_components'
+import { Pagination, usePageParam, useDebouncedValue } from './_components'
 import { EmptyState, pageClass, PageHeader, RefreshButton, Stat, StatStrip, ViewSwitch, ViewToggle } from './_ui'
 import { ClientName, DueIn, SentenceRow, When } from './_rows'
 import { inSentence, orderStatus, Status } from './_status'
@@ -14,6 +14,7 @@ import { sample } from '@/components/skeleton-samples'
 import { sampleRows, Skeletonizer } from '@/components/skeletonizer'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { FacetedFilter } from '@/components/faceted-filter'
 import { X } from 'lucide-react'
 
@@ -144,10 +145,14 @@ export default function RenewalOrders() {
   const [page, setPage] = usePageParam()
   // Where they paid: none picked means all.
   const [sources, setSources] = useState<string[]>([])
+  // Business name or ABN, within the tab that's open.
+  const [searchInput, setSearchInputRaw] = useState('')
+  const setSearchInput = (v: string) => { setPage(1); setSearchInputRaw(v) }
+  const search = useDebouncedValue(searchInput, 300).trim()
 
   const { data: realData, isFetching, isPending, isPlaceholderData, refetch } = useQuery({
-    queryKey: ['admin-renewal-orders', view, sources, page],
-    queryFn: () => api.admin.renewalOrders({ view: view === 'all' ? undefined : view, source: sources.join(',') || undefined, page, pageSize: PAGE_SIZE }),
+    queryKey: ['admin-renewal-orders', view, sources, search, page],
+    queryFn: () => api.admin.renewalOrders({ view: view === 'all' ? undefined : view, search: search || undefined, source: sources.join(',') || undefined, page, pageSize: PAGE_SIZE }),
     placeholderData: keepPreviousData,
   })
   // Sample counts and rows drawn as a skeleton until the first answer arrives.
@@ -163,7 +168,9 @@ export default function RenewalOrders() {
   }, [items, listUrl, tabLabel, view])
   // The reason tabs show how many are waiting.
   const views = VIEWS.map((v) => ({ ...v, count: realData?.byReason.find((b) => b.reason === v.value)?.count }))
-  const empty = <EmptyState title={view === 'to-fix' ? 'Nothing to fix' : 'Nothing here'} message={view === 'to-fix' ? 'Every paid renewal is on track.' : undefined} />
+  const empty = search
+    ? <EmptyState title="No matches" message={`No renewal in this tab matches “${search}”.${view === 'all' ? '' : ' Try the All tab.'}`} />
+    : <EmptyState title={view === 'to-fix' ? 'Nothing to fix' : 'Nothing here'} message={view === 'to-fix' ? 'Every paid renewal is on track.' : undefined} />
 
   return (
     <OrderActionsProvider>
@@ -187,11 +194,17 @@ export default function RenewalOrders() {
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <ViewSwitch label="Show" className="min-w-0" value={view} options={views} onChange={(v) => { setPage(1); setSearchParams(v === 'all' ? {} : { view: v }) }} />
         <ViewToggle<Layout> value={layout} options={[{ value: 'Sentences', label: 'Sentence view' }, { value: 'Table', label: 'Table view' }]} onChange={setLayout} />
-        <div className="flex items-center gap-2 sm:ml-auto">
+        <div className="flex w-full items-center gap-2 sm:ml-auto sm:w-auto">
+          <Input
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            placeholder="Search business name or ABN…"
+            className="h-8 w-full sm:w-64"
+          />
           <FacetedFilter title="From" selected={sources} onChange={(v) => { setPage(1); setSources(v) }}
             options={(['Wizard', 'Ontraport', 'Manual'] as const).map((v) => ({ value: v, label: SOURCE_LABEL[v], count: realData?.bySource.find((b) => b.value === v)?.count ?? 0 }))} />
-          {sources.length > 0 ? (
-            <Button variant="ghost" size="sm" onClick={() => { setPage(1); setSources([]) }}>Reset<X /></Button>
+          {sources.length > 0 || searchInput ? (
+            <Button variant="ghost" size="sm" onClick={() => { setPage(1); setSources([]); setSearchInputRaw('') }}>Reset<X /></Button>
           ) : null}
         </div>
       </div>

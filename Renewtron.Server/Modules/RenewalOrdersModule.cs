@@ -52,10 +52,14 @@ public sealed class RenewalOrdersModule : ICarterModule
                 .OfType<RenewalOrderSource>().ToList();
             if (sources.Count > 0) q = q.Where(o => sources.Contains(o.Source));
             var total = await q.CountAsync();
-            // All renewals: the latest paid first. A queue or stage: the soonest due first, as it's worked.
+            // All renewals: the latest paid first. Renewed: the latest renewed first, so one that just
+            // went through is on top. Any other queue or stage: the soonest due first, as it's worked.
+            var renewedView = string.Equals(view, nameof(RenewalOrderStage.Renewed), StringComparison.OrdinalIgnoreCase);
             var ordered = string.IsNullOrEmpty(view)
                 ? q.OrderByDescending(o => o.PaidAt).ThenByDescending(o => o.Id)
-                : q.OrderBy(o => o.DueDate == null).ThenBy(o => o.DueDate).ThenBy(o => o.PaidAt);
+                : renewedView
+                    ? q.OrderByDescending(o => o.RenewedAt ?? o.StageChangedAt).ThenByDescending(o => o.Id)
+                    : q.OrderBy(o => o.DueDate == null).ThenBy(o => o.DueDate).ThenBy(o => o.PaidAt);
             var items = await Rows(db, ordered.Skip((page - 1) * pageSize).Take(pageSize)).ToListAsync();
             var byStage = await db.RenewalOrders.AsNoTracking().GroupBy(o => o.Stage)
                 .Select(g => new { stage = g.Key.ToString(), count = g.Count(), amount = g.Sum(o => o.AmountPaid) }).ToListAsync();
