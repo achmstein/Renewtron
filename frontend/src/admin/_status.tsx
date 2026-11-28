@@ -183,6 +183,7 @@ const ORDER_STAGE: Record<string, StatusEntry> = {
 }
 const ORDER_REASON: Record<string, StatusEntry> = {
   CardDeclined:        { label: 'Card declined',         meaning: 'action', hint: 'ASIC declined our card; no money was taken. Try again: it pays by BPAY while the card is declined.' },
+  BankCodeMissing:     { label: 'Bank code not received', meaning: 'action', hint: 'The bank texts a one-time code for each card payment. This one didn’t reach Renewtron within 10 minutes, so the payment stopped; no money was taken. Try again. If ASIC says a renewal is already open, it clears in about 48 hours.' },
   AttemptsExhausted:   { label: 'Couldn’t reach ASIC',   meaning: 'action', hint: 'Renewtron couldn’t get through to ASIC and stopped retrying. Try again.' },
   InProgressAtAsic:    { label: 'Open at ASIC',          meaning: 'action', hint: 'ASIC has another renewal open for this ABN. Try again after 48 hours, or check at ASIC.' },
   VerifyPaymentAtAsic: { label: 'Check payment at ASIC', meaning: 'action', hint: 'The run reached ASIC’s payment step and we can’t tell if ASIC took the money. Look it up at ASIC before anything else.' },

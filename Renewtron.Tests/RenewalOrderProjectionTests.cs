@@ -102,6 +102,7 @@ public class RenewalOrderProjectionTests
     [Theory]
     [InlineData(RenewalErrorCategories.PaymentRisk, null, RenewalOrderReason.VerifyPaymentAtAsic)]
     [InlineData(RenewalErrorCategories.CardDeclined, null, RenewalOrderReason.CardDeclined)]
+    [InlineData(RenewalErrorCategories.BankCodeMissing, null, RenewalOrderReason.BankCodeMissing)]
     [InlineData(RenewalErrorCategories.AlreadyInProgress, null, RenewalOrderReason.InProgressAtAsic)]
     [InlineData(RenewalErrorCategories.Transient, null, RenewalOrderReason.AttemptsExhausted)]
     [InlineData(RenewalErrorCategories.Terminal, "Business name 'X' not found under ABN 123 at ASIC", RenewalOrderReason.NameNotFound)]

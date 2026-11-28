@@ -186,6 +186,7 @@ const NEEDS: Record<string, string> = {
   NameNotFound: 'ASIC doesn’t list this name under the ABN. Correct the name, or check ASIC.',
   NameMismatch: 'ASIC spells the name differently. Correct it and it goes back in the queue.',
   CardDeclined: 'ASIC declined the card. Try again.',
+  BankCodeMissing: 'The bank’s code text for the card payment didn’t reach Renewtron in time. No money was taken. Try again.',
   AttemptsExhausted: 'ASIC didn’t answer, and the automatic retries ran out. Try again.',
   InProgressAtAsic: 'ASIC has another renewal open for this ABN. Try again once it clears.',
   VerifyPaymentAtAsic: 'ASIC may already hold the money. Check ASIC before anything else.',

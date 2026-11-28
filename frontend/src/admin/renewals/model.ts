@@ -32,6 +32,7 @@ export function categoryLabel(category: string): string {
     case 'AlreadyInProgress': return 'In progress'
     case 'PaymentRisk':       return 'Verify payment'
     case 'CardDeclined':      return 'Card declined'
+    case 'BankCodeMissing':   return 'Bank code not received'
     case 'Terminal':          return 'Bad data'
     default:                  return category
   }

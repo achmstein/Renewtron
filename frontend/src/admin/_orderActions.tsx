@@ -79,6 +79,7 @@ export function actionsFor(o: RenewalOrderRow, decided = o.stage === 'Closed'): 
     case 'NameNotFound':
     case 'NameMismatch': return [...only(ontraport, 'fixName' as const), 'check', 'elsewhere', ...refund, ...undo]
     case 'CardDeclined':
+    case 'BankCodeMissing':
     case 'AttemptsExhausted':
     case 'InProgressAtAsic': return [...only(o.canRetry, 'retry' as const), 'check', 'elsewhere', ...refund]
     // ASIC may hold the money: look first.
@@ -92,9 +93,9 @@ const ASIC_SEARCH = 'https://connectonline.asic.gov.au/RegistrySearch/faces/land
 export const TAB_GUIDE: Record<string, { title: string; reasons: string[]; steps: ReactNode[] }> = {
   'to-fix': {
     title: 'Paid, not renewed: stopped for a person',
-    reasons: ['CardDeclined', 'AttemptsExhausted', 'InProgressAtAsic', 'VerifyPaymentAtAsic', 'NameNotFound', 'NameMismatch', 'AsicRefused', 'NoDueDate'],
+    reasons: ['CardDeclined', 'BankCodeMissing', 'AttemptsExhausted', 'InProgressAtAsic', 'VerifyPaymentAtAsic', 'NameNotFound', 'NameMismatch', 'AsicRefused', 'NoDueDate'],
     steps: [
-      <><b>Card declined or ASIC didn’t answer:</b> <b>Try again</b>.</>,
+      <><b>Card declined, bank code not received, or ASIC didn’t answer:</b> <b>Try again</b>.</>,
       <><b>Check payment at ASIC:</b> ASIC may already hold the money. Look first, then mark it renewed elsewhere, or try again.</>,
       <><b>Name not found:</b> correct the name as ASIC shows it, and it goes back in the queue.</>,
     ],

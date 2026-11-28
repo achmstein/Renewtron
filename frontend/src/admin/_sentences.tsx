@@ -24,6 +24,7 @@ const ERROR_WORDS: Record<string, string> = {
   AlreadyInProgress: 'ASIC has a renewal open',
   PaymentRisk: 'stopped at payment: check ASIC',
   CardDeclined: 'ASIC declined our card',
+  BankCodeMissing: 'the bank’s code text didn’t arrive',
   Terminal: 'refused by ASIC',
 }
 

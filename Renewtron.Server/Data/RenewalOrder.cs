@@ -127,6 +127,8 @@ public enum RenewalOrderReason
     Lapsed = 9,
     /// <summary>ASIC lists names under the ABN but not this spelling: fix the name, then try again.</summary>
     NameMismatch = 10,
+    /// <summary>The bank's one-time code for the card payment never reached Renewtron. No money taken.</summary>
+    BankCodeMissing = 13,
 
     // Waiting
     /// <summary>Still registered, but ASIC isn't offering it for renewal now. Checked again on its own.</summary>

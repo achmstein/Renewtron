@@ -165,6 +165,8 @@ public static class RenewalOrderProjection
                 return Needs(RenewalOrderReason.VerifyPaymentAtAsic);
             case RenewalErrorCategories.CardDeclined:
                 return Needs(RenewalOrderReason.CardDeclined);
+            case RenewalErrorCategories.BankCodeMissing:
+                return Needs(RenewalOrderReason.BankCodeMissing);
             case RenewalErrorCategories.AlreadyInProgress:
                 return Needs(RenewalOrderReason.InProgressAtAsic);
             case RenewalErrorCategories.NotDueYet:

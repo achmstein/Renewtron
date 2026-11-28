@@ -24,7 +24,7 @@ function fmtDob(s: string) {
 
 const paidByClient = (d: Detail) => d.paymentType === 'External' || d.stripePayment?.paymentStatus === 'succeeded'
 /** ASIC may already hold money for this run: retrying could pay twice. Same rule as the retry endpoint. */
-const paymentAtRisk = (d: Detail) => d.errorCategory !== 'CardDeclined'
+const paymentAtRisk = (d: Detail) => d.errorCategory !== 'CardDeclined' && d.errorCategory !== 'BankCodeMissing'
   && (d.failedAtStep === 'Complete Payment Action' || !!d.hostedTokenizationId || d.errorCategory === 'PaymentRisk')
 
 /** The renewal's status, refined for a stuck run. */
@@ -255,6 +255,7 @@ function headline(d: Detail): string {
   if (paymentAtRisk(d)) return 'Failed at the payment step: check ASIC before retrying'
   if (d.errorCategory === 'AlreadyInProgress') return 'Blocked: ASIC has a renewal open for this ABN'
   if (d.errorCategory === 'CardDeclined') return 'Not renewed: ASIC declined our card (no money taken)'
+  if (d.errorCategory === 'BankCodeMissing') return 'Not renewed: the bank’s code text didn’t reach Renewtron (no money taken)'
   if (d.errorCategory === 'Terminal') return 'Refused by ASIC: the details didn’t pass its checks'
   return d.failedAtStep ? `Renewal failed at “${d.failedAtStep}”` : 'Renewal failed'
 }

@@ -24,6 +24,12 @@ public static class RenewalErrorCategories
     /// </summary>
     public const string CardDeclined = "CardDeclined";
 
+    /// <summary>
+    /// The bank's one-time code for the card payment never reached Renewtron (the text wasn't
+    /// forwarded in time). No money was taken, so it is safe to retry.
+    /// </summary>
+    public const string BankCodeMissing = "BankCodeMissing";
+
     /// <summary>Bad data (name not found, invalid ABN) or a declined payment — retrying can't help.</summary>
     public const string Terminal = "Terminal";
 }
@@ -75,6 +81,7 @@ public static class RenewalErrorClassifier
     /// </summary>
     public static bool MayHoldPayment(string? failedAtStep, string? hostedTokenizationId, string? category) =>
         category != RenewalErrorCategories.CardDeclined
+        && category != RenewalErrorCategories.BankCodeMissing
         && (failedAtStep == "Complete Payment Action" || hostedTokenizationId != null || category == RenewalErrorCategories.PaymentRisk);
 
     public static string Classify(string? failedAtStep, string? errorMessage)
@@ -85,6 +92,11 @@ public static class RenewalErrorClassifier
         // retry it automatically, or ASIC could end up with two.
         if (failedAtStep == "Submit Pay Later")
             return RenewalErrorCategories.PaymentRisk;
+
+        // The code text never arrived: not a decline, though the message says the bank "may have
+        // declined" it. Checked first so it isn't filed (and counted) as one.
+        if (failedAtStep == "Process Payment" && message.Contains("Failed to retrieve OTP", StringComparison.OrdinalIgnoreCase))
+            return RenewalErrorCategories.BankCodeMissing;
 
         // Declined is a definite "no": ASIC took nothing. Checked before the payment-risk rule,
         // which would otherwise read a decline at "Complete Payment Action" as money at risk.

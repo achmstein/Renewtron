@@ -12,7 +12,7 @@ public static class WorkQueues
 {
     /// <summary>Paid renewals a person can push through by trying again (no money at risk).</summary>
     public static readonly RenewalOrderReason[] OrderTryAgain =
-        [RenewalOrderReason.CardDeclined, RenewalOrderReason.AttemptsExhausted, RenewalOrderReason.InProgressAtAsic];
+        [RenewalOrderReason.CardDeclined, RenewalOrderReason.BankCodeMissing, RenewalOrderReason.AttemptsExhausted, RenewalOrderReason.InProgressAtAsic];
 
     /// <summary>Paid renewals to look up at ASIC before anything else: ASIC may hold our money, or doesn't list the name.</summary>
     public static readonly RenewalOrderReason[] OrderCheckFirst =
