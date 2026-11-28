@@ -30,6 +30,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<BusinessNameRegistration> BusinessNameRegistrations { get; set; }
     public DbSet<EmailTemplate> EmailTemplates { get; set; }
     public DbSet<EmailTemplateVersion> EmailTemplateVersions { get; set; }
+    public DbSet<InboundSms> InboundSms { get; set; }
 
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -491,6 +492,13 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
         });
         modelBuilder.Entity<OutboundMessage>().HasOne<Client>().WithMany().HasForeignKey(e => e.ClientId).OnDelete(DeleteBehavior.NoAction);
         modelBuilder.Entity<OutboundMessage>().HasIndex(e => e.ClientId);
+
+        modelBuilder.Entity<InboundSms>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Link).HasMaxLength(2000);
+            entity.HasIndex(e => e.ReceivedAt);
+        });
 
         modelBuilder.Entity<FunnelEvent>(entity =>
         {

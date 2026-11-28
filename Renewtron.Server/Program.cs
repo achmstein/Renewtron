@@ -119,6 +119,7 @@ builder.Services.AddOptions<AirwallexSettings>().BindConfiguration("Airwallex");
 builder.Services.AddOptions<AsicPortalSettings>().BindConfiguration("AsicPortal");
 builder.Services.AddOptions<RegistrationSettings>().BindConfiguration("Registration");
 builder.Services.AddOptions<AsicRegistrySettings>().BindConfiguration("AsicRegistry");
+builder.Services.AddOptions<SmsInboxSettings>().BindConfiguration("SmsInbox");
 
 builder.Services.AddScoped<IStripePaymentService, StripePaymentService>();
 builder.Services.AddScoped<IDisputeEvidenceService, DisputeEvidenceService>();
@@ -228,7 +229,11 @@ builder.Services.AddHttpContextAccessor();
 
 builder.Services.AddAsic(builder.Configuration, services =>
 {
-    services.AddHttpClient<ISmsProvider, OntraportSmsProvider>().AddOntraportApi();
+    // The bank's one-time code: from the Ontraport conversation, or from the texts a phone
+    // forwards to /api/sms-inbox (SmsInbox:UseForOtp picks, read on each use).
+    services.AddHttpClient<OntraportSmsProvider>().AddOntraportApi();
+    services.AddTransient<InboxSmsProvider>();
+    services.AddTransient<ISmsProvider, SmsProviderSwitch>();
 });
 
 // The wizard surface is unauthenticated by design; rate limiting is the only brake on
