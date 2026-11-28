@@ -32,14 +32,25 @@ public sealed class SmsInboxModule : ICarterModule
             CancellationToken ct) =>
         {
             // A wrong key looks the same as no such address.
-            if (!settings.Value.Ready || !SameKey(key, settings.Value.Key!)) return Results.NotFound();
+            if (!settings.Value.Ready || !SameKey(key, settings.Value.Key!))
+            {
+                // Logged (without the key) so a mistyped address on the phone can be told from silence.
+                logger.LogWarning("Text message refused: wrong key in the address ({Length} characters, from {Agent})",
+                    key.Length, request.Headers.UserAgent.ToString());
+                return Results.NotFound();
+            }
 
             var raw = await ReadBodyAsync(request, ct);
             if (raw is null) return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
 
             var (link, message) = Parse(raw, request.ContentType);
             if (link is null && message is null)
+            {
+                // The phone reached us but sent no text: its "message" field isn't the Shortcut Input variable.
+                logger.LogWarning("Text message refused: nothing in it ({Bytes} bytes of {ContentType}, from {Agent}): {Raw}",
+                    raw.Length, request.ContentType, request.Headers.UserAgent.ToString(), raw.Length > 200 ? raw[..200] : raw);
                 return Results.BadRequest(new { error = "Nothing received: send JSON with \"link\" and/or \"message\"." });
+            }
 
             var now = DateTime.UtcNow;
             db.InboundSms.Add(new InboundSms { Id = Guid.NewGuid(), ReceivedAt = now, Link = link, Message = message, Raw = raw });
