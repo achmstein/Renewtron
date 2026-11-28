@@ -127,6 +127,20 @@ public class RenewalOrderProjectionTests
     }
 
     [Fact]
+    public void Past_due_with_asic_saying_already_in_progress_asks_a_person()
+    {
+        // The daily run can't start it; left as "due" nobody saw it until ASIC cancelled the name.
+        var overdue = Compute(Sale(SourceState.NotStarted, -12) with { AsicSaidInProgress = true }, [], Today);
+        Assert.Equal((RenewalOrderStage.NeedsPerson, RenewalOrderReason.InProgressAtAsic), (overdue.Stage, overdue.Reason));
+        Assert.Contains("Check at ASIC", overdue.Note);
+
+        // Still before its due date there is time for ASIC to clear it: the morning run keeps trying.
+        Assert.Equal(RenewalOrderStage.Due, Compute(Sale(SourceState.NotStarted, 10) with { AsicSaidInProgress = true }, [], Today).Stage);
+        // More than a month late it is too late, whatever ASIC said.
+        Assert.Equal(RenewalOrderReason.TooLate, Compute(Sale(SourceState.NotStarted, -45) with { AsicSaidInProgress = true }, [], Today).Reason);
+    }
+
+    [Fact]
     public void Asic_saying_not_due_before_our_due_date_waits_or_tries_again()
     {
         var run = Run(RenewalStatus.Failed, RenewalErrorCategories.NotDueYet);

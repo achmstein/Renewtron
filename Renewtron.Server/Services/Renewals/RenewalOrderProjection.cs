@@ -20,6 +20,8 @@ public static class RenewalOrderProjection
 
     private const string TooLateNote = "Paid, but more than 30 days past the due date: ASIC no longer renews it online. Decide: register it again, or refund.";
 
+    private const string InProgressNote = "Past its due date, and ASIC says a renewal for this ABN is already in progress, so Renewtron can't start this one. Check at ASIC for an unpaid transaction. Renewtron still tries each morning.";
+
     /// <summary>What the paying record says, before any ASIC run.</summary>
     public enum SourceState
     {
@@ -53,7 +55,9 @@ public static class RenewalOrderProjection
         /// <summary>The order's stored outcome (<see cref="RenewalOrder.Outcome"/>), set by a person or the ASIC check.</summary>
         RenewalOrderReason? Outcome = null,
         DateTime? OutcomeAt = null,
-        string? Evidence = null);
+        string? Evidence = null,
+        /// <summary>ASIC's last search said "a renewal for this ABN is already in progress", so nothing could be started.</summary>
+        bool AsicSaidInProgress = false);
 
     /// <summary>How often a name ASIC isn't offering now is looked at again.</summary>
     public static readonly TimeSpan RecheckNotOffered = TimeSpan.FromDays(7);
@@ -147,6 +151,10 @@ public static class RenewalOrderProjection
         // Past ASIC's online window: the pipeline won't start it, and ASIC wouldn't take it.
         if (tooLate)
             return new(RenewalOrderStage.NeedsPerson, RenewalOrderReason.TooLate, Note: TooLateNote);
+        // Past due and ASIC keeps answering "already in progress": the daily run can't start it and
+        // the name is heading for cancellation, so it isn't simply "due". A person looks at ASIC.
+        if (source.AsicSaidInProgress && overdue)
+            return new(RenewalOrderStage.NeedsPerson, RenewalOrderReason.InProgressAtAsic, Note: InProgressNote);
         // ASIC saying "not due" within a month after our due date: someone renewed it.
         if (source.AsicSaidNotDue && overdue)
             return new(RenewalOrderStage.Closed, RenewalOrderReason.RenewedElsewhere,

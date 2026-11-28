@@ -114,7 +114,8 @@ public class RenewalOrderService(ApplicationDbContext db, ILogger<RenewalOrderSe
             if (due is { } saleDue) due = SaleDueDates.Renewed(s.Status, saleDue, s.SyncedAt, s.RenewalYears);
             else if (s.ClientBusinessNameId is { } nid && nameDue.TryGetValue(nid, out var known)) due = known;
             var state = new RenewalOrderProjection.Source(RenewalOrderProjection.FromSale(s.Status), due, s.ErrorMessage,
-                s.HandledAt, s.HandledNote, s.Status == OntraportSaleStatus.AsicNotYetDue, s.RenewalRequestId, s.NextSearchAt);
+                s.HandledAt, s.HandledNote, s.Status == OntraportSaleStatus.AsicNotYetDue, s.RenewalRequestId, s.NextSearchAt,
+                AsicSaidInProgress: s.Status == OntraportSaleStatus.RenewalInProgress);
             shells.Add(new Shell(RenewalOrderSource.Ontraport, s.Id, s.ClientId, s.ClientBusinessNameId, Helpers.NormalizeAbn(s.Abn),
                 s.BusinessName, due, s.RenewalYears, s.AmountPaid, s.SyncedAt, state));
             if (s.RenewalRequestId is { } rid) linked[(RenewalOrderSource.Ontraport, s.Id)] = rid;

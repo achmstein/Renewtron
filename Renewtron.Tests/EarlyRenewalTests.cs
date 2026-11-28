@@ -125,6 +125,46 @@ public class EarlyRenewalCheckTests
         Assert.Contains(jobs.Created, j => j.StartsWith("IRenewalProcessingService.ProcessRenewalAsync") && j.Contains(renewal.Id.ToString()));
     }
 
+    /// <summary>A "not due" run with no check date, on an order in the given stage.</summary>
+    private static (ApplicationDbContext Db, RenewalRequest Renewal) SeedWithoutCheckDate(RenewalOrderStage stage)
+    {
+        var (db, renewal) = Seed(DateTime.UtcNow);
+        var order = new RenewalOrder { Id = Guid.NewGuid(), Source = RenewalOrderSource.Wizard, SourceId = renewal.Id, Stage = stage, BusinessName = renewal.SearchResult.BusinessName, Abn = "49642383462" };
+        db.RenewalOrders.Add(order);
+        renewal.RenewalOrderId = order.Id;
+        renewal.NextRetryAt = null;
+        renewal.FailedAtStep = "Not Due For Renewal";
+        db.SaveChanges();
+        return (db, renewal);
+    }
+
+    [Fact]
+    public async Task A_not_due_run_with_no_check_date_is_tried_once_its_window_is_open()
+    {
+        var (db, renewal) = SeedWithoutCheckDate(RenewalOrderStage.Due);
+        var asic = new FakeAsic(new() { Success = true, BusinessNames = [new() { Name = "BEAUTIQUE HAIR LOUNGE &amp; BEAUTY BAR", AccountNumber = "123456789", RegistrationDate = "08/10/2020" }] });
+        var jobs = new FakeJobs();
+
+        var report = await Check(db, asic, jobs);
+
+        Assert.Equal(1, report.Started);
+        Assert.Equal(RenewalStatus.Pending, renewal.Status);
+        Assert.Contains(jobs.Created, j => j.StartsWith("IRenewalProcessingService.ProcessRenewalAsync") && j.Contains(renewal.Id.ToString()));
+    }
+
+    [Fact]
+    public async Task A_not_due_run_with_no_check_date_is_left_alone_until_its_window_opens()
+    {
+        var (db, renewal) = SeedWithoutCheckDate(RenewalOrderStage.Waiting);
+        var asic = new FakeAsic(new() { Success = true, BusinessNames = [] });
+
+        var report = await Check(db, asic, new FakeJobs());
+
+        Assert.Equal(0, report.Checked);
+        Assert.Equal(0, asic.Searches);
+        Assert.Null(renewal.NextRetryAt);
+    }
+
     [Fact]
     public async Task Still_not_due_waits_for_the_window_again()
     {

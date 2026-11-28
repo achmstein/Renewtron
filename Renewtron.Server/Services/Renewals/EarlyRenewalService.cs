@@ -99,7 +99,11 @@ public class EarlyRenewalService(
             .Where(r => r.Source == RenewalSource.Renewtron && r.HandledAt == null
                         && r.Status == RenewalStatus.Failed
                         && r.ErrorCategory == RenewalErrorCategories.NotDueYet
-                        && r.NextRetryAt != null && r.NextRetryAt <= now)
+                        && ((r.NextRetryAt != null && r.NextRetryAt <= now)
+                            // "Not due" with no check date (runs from before paying early existed, and
+                            // manual ones): once its renewal window is open, nothing else would try it again.
+                            || (r.NextRetryAt == null && !r.IsTest
+                                && db.RenewalOrders.Any(o => o.Id == r.RenewalOrderId && o.Stage == RenewalOrderStage.Due))))
             .ToListAsync();
 
         int started = 0, stillWaiting = 0, needPerson = 0;
