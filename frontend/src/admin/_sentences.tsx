@@ -10,6 +10,8 @@ import { Card } from '@/components/ui/card'
  */
 
 const truncate = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + '…' : s)
+/** A status label inside a sentence, keeping ASIC in capitals. */
+const lower = (label: string) => label.toLowerCase().replace(/(^|[^a-z])asic(?![a-z])/g, (_m, pre: string) => pre + 'ASIC')
 const B = ({ children }: { children: ReactNode }) => <span className="font-medium">{children}</span>
 
 /** A list of sentence rows in the admin's card frame, or the empty state. */
@@ -31,7 +33,7 @@ const ERROR_WORDS: Record<string, string> = {
 export function RenewalSentence({ r, actions }: {
   r: {
     id: string; businessName: string; status: string; amount: number; renewalYears: number; initiatedAt: string
-    completedAt?: string | null; errorCategory?: string | null; nextRetryAt?: string | null; errorMessage?: string | null
+    completedAt?: string | null; lastAttemptAt?: string | null; attemptCount?: number; errorCategory?: string | null; nextRetryAt?: string | null; errorMessage?: string | null
     email?: string | null; bpayReference?: string | null; bpayPaidAt?: string | null; source: string
     lead?: { fullName: string } | null
   }
@@ -44,8 +46,8 @@ export function RenewalSentence({ r, actions }: {
   const what = r.status === 'Completed'
     ? <>{who} renewed <B>{r.businessName}</B> for {years}{bpayDue ? '; ASIC’s BPAY bill still to pay' : ''}</>
     : r.status === 'Failed'
-      ? <>{who}: renewal of <B>{r.businessName}</B> {s.meaning === 'waiting' ? `failed, ${s.label.toLowerCase()}` : 'failed'}</>
-      : <>{who}: renewal of <B>{r.businessName}</B> is {s.label.toLowerCase()}</>
+      ? <>{who}: renewal of <B>{r.businessName}</B> {s.meaning === 'waiting' ? `failed, ${lower(s.label)}` : 'failed'}</>
+      : <>{who}: renewal of <B>{r.businessName}</B> is {lower(s.label)}</>
   const extra = r.status === 'Failed'
     ? (r.nextRetryAt ? <> · retries <DueIn at={r.nextRetryAt} /></> : r.errorCategory ? ` · ${ERROR_WORDS[r.errorCategory] ?? r.errorCategory}` : r.errorMessage ? ` · ${truncate(r.errorMessage, 80)}` : '')
     : null
@@ -54,7 +56,7 @@ export function RenewalSentence({ r, actions }: {
       meaning={bpayDue ? 'action' : s.meaning}
       to={`/admin/renewals/${r.id}`}
       what={what}
-      why={<><When at={r.completedAt ?? r.initiatedAt} /> · {fmtMoney2(r.amount)} · {r.source === 'Renewtron' ? 'direct' : r.source === 'BulkUpload' ? 'bulk upload' : r.source}{extra}</>}
+      why={<><When at={r.completedAt ?? r.lastAttemptAt ?? r.initiatedAt} />{(r.attemptCount ?? 0) > 1 ? ` (try ${r.attemptCount})` : ''} · {fmtMoney2(r.amount)} · {r.source === 'Renewtron' ? 'direct' : r.source === 'BulkUpload' ? 'bulk upload' : r.source}{extra}</>}
       actions={actions}
     />
   )
@@ -73,7 +75,7 @@ export function SaleSentence({ s }: {
     <SentenceRow
       meaning={st.meaning}
       to={`/admin/ontraport-sales/${s.id}`}
-      what={<><ClientName id={s.clientId} name={s.contactName || s.email} /> paid {fmtMoney2(s.amountPaid)} for <B>{s.businessName}</B>: {st.label.toLowerCase()}</>}
+      what={<><ClientName id={s.clientId} name={s.contactName || s.email} /> paid {fmtMoney2(s.amountPaid)} for <B>{s.businessName}</B>: {lower(st.label)}</>}
       why={<>{s.renewalDueDate ? <>due <DueIn at={s.renewalDueDate} /> · </> : 'no due date · '}synced <When at={s.syncedAt} /> · {s.renewalYears} year{s.renewalYears === 1 ? '' : 's'}{st.meaning === 'action' && s.errorMessage ? ` · ${truncate(s.errorMessage, 90)}` : ''}</>}
     />
   )
@@ -88,10 +90,10 @@ export function LeadSentence({ l }: {
   const st = l.renewal ? statusOf('renewal', l.renewal.status) : statusOf('lead', l.outcome)
   const name = l.firstBusinessName ? <B>{l.firstBusinessName}</B> : <>ABN {formatAbn(l.abn)}</>
   const what = l.renewal
-    ? <>{l.fullName} paid {fmtMoney2(l.renewal.amount)} to renew {name}: {st.label.toLowerCase()}</>
+    ? <>{l.fullName} paid {fmtMoney2(l.renewal.amount)} to renew {name}: {lower(st.label)}</>
     : l.outcome === 'RenewalAvailable'
       ? <>{l.fullName} found {name} due and didn’t pay</>
-      : <>{l.fullName} looked up {name}: {st.label.toLowerCase()}</>
+      : <>{l.fullName} looked up {name}: {lower(st.label)}</>
   return (
     <SentenceRow
       meaning={st.meaning}
@@ -118,7 +120,7 @@ export function SearchSentence({ s }: {
       meaning={meaning}
       to={`/admin/searches/${s.id}`}
       what={s.success
-        ? <>{by} looked up ABN {formatAbn(s.abn)}: {s.resultsCount} name{s.resultsCount === 1 ? '' : 's'}{s.renewal ? `, renewal ${statusOf('renewal', s.renewal.status).label.toLowerCase()}` : s.lead ? '' : ', left without details'}</>
+        ? <>{by} looked up ABN {formatAbn(s.abn)}: {s.resultsCount} name{s.resultsCount === 1 ? '' : 's'}{s.renewal ? `, renewal ${lower(statusOf('renewal', s.renewal.status).label)}` : s.lead ? '' : ', left without details'}</>
         : <>{by} looked up ABN {formatAbn(s.abn)}; ASIC didn’t answer</>}
       why={<><When at={s.searchedAt} />{s.repeatCount7d >= 3 ? ` · searched ${s.repeatCount7d}× this week` : ''}{!s.success && s.errorMessage ? ` · ${truncate(s.errorMessage, 80)}` : ''}</>}
     />

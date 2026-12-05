@@ -117,7 +117,7 @@ export default function RenewalDetails() {
     return (
       <div className={pageClass('py-12 text-center')}>
         <h3 className="text-heading">Renewal not found</h3>
-        <Button asChild variant="ghost" size="sm" className="mt-4"><Link to="/admin/renewals">Back to renewals</Link></Button>
+        <Button asChild variant="ghost" size="sm" className="mt-4"><Link to="/admin/renewals">Back to ASIC runs</Link></Button>
       </div>
     )
   }
@@ -266,7 +266,7 @@ function nextStep(d: Detail, retryButton: ReactNode, markBpay: (paid: boolean) =
   if (d.stuck) {
     return (
       <NextStep meaning="action" title={`Last activity ${agoWords(d.lastAttemptAt ?? d.initiatedAt)}.`}
-        actions={<Button asChild size="sm" variant="outline"><Link to="/admin/renewals">Reconcile on Renewals</Link></Button>}>
+        actions={<Button asChild size="sm" variant="outline"><Link to="/admin/renewals">Repair on ASIC runs</Link></Button>}>
         <span title="The reconcile sweep re-queues stale renewals. If it stays stuck, look the name up at ASIC before running it again: it may have lodged.">Check ASIC before running it again: it may have lodged.</span>
       </NextStep>
     )

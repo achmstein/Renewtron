@@ -335,7 +335,7 @@ public sealed class OntraportSalesModule : ICarterModule
             // The processor needs a due date to act; sales past the -30d window would only
             // churn to NotDueForRenewal, so they're excluded unless explicitly requested.
             // Only sales that never started a renewal: one that did is retried through its renewal
-            // (renewal Retry / retry-bulk), which keeps one chain of attempts and the payment check.
+            // (renewal Retry), which keeps one chain of attempts and the payment check.
             var query = db.OntraportSales
                 .Where(s => s.Status == OntraportSaleStatus.RenewalFailed && s.HandledAt == null && s.RenewalRequestId == null)
                 .Where(s => s.RenewalDueDate != null);

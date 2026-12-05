@@ -1,6 +1,10 @@
 import { apiFetch } from './http'
 
 // ASIC renewal runs and manual renewals.
+
+/** Tries at ASIC in a period, by how each one stands now. */
+export type RunTally = { tried: number; renewed: number; going: number; stuck: number; willRetry: number; failed: number }
+
 export const renewalsAdminApi = {
   renewals: (params: { abn?: string; status?: string; initiatedBy?: string; source?: string; failedAtStep?: string; errorCategory?: string; dateFrom?: string; dateTo?: string; view?: 'toFix'; page?: number; pageSize?: number } = {}) => {
     const qs = new URLSearchParams()
@@ -38,6 +42,8 @@ export const renewalsAdminApi = {
         failedAtStep?: string | null
         errorCategory?: string | null
         attemptCount: number
+        /** When Renewtron last tried this name at ASIC; null before the first try. */
+        lastAttemptAt?: string | null
         nextRetryAt?: string | null
         handledAt?: string | null
         transactionReference?: string | null
@@ -56,35 +62,14 @@ export const renewalsAdminApi = {
         initiatedBy: Array<{ value: string; count: number }>
         errorCategory: Array<{ value: string; count: number }>
       }
-      stats: {
-        successRate30d: number
-        completed30d: number
-        decided30d: number
-        total30d: number
-        avgCompletionMinutes: number | null
-        revenueMtd: number
-        liveValue: number
-        stuckValue: number
-        stuckCount: number
-        scheduledRetryValue: number
-        needsReviewCount: number
-        needsReviewValue: number
-        failedValue30d: number
-        today: number
-        yesterday: number
-        deltaPct: number | null
-        daily14d: Array<{ date: string; count: number }>
-        errorCategoryBreakdown: Array<{ category: string; count: number; retryable: boolean }>
+      /** When Renewtron last tried ASIC, and how today's and the last 7 days' tries went. */
+      summary: {
+        lastAttemptAt: string | null
+        lastRenewedAt: string | null
+        today: RunTally
+        week: RunTally
       }
     }>(`/api/admin/renewals${suffix}`)
-  },
-  retryRenewalsBulk: (params: { dateFrom?: string; dateTo?: string; source?: string } = {}) => {
-    const qs = new URLSearchParams()
-    if (params.dateFrom) qs.set('dateFrom', params.dateFrom)
-    if (params.dateTo) qs.set('dateTo', params.dateTo)
-    if (params.source) qs.set('source', params.source)
-    const suffix = qs.toString() ? `?${qs}` : ''
-    return apiFetch<{ retried: number; skipped: number; skippedPaymentRisk: number }>(`/api/admin/renewals/retry-bulk${suffix}`, { method: 'POST' })
   },
   reconcileRenewals: (params: { dryRun: boolean; maxRequeue?: number }) => {
     const qs = new URLSearchParams({ dryRun: String(params.dryRun) })

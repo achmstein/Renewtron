@@ -3,7 +3,7 @@ import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import {
   ChartColumn, Contact, Copy, CreditCard, FileWarning, Filter, House, Inbox, KeyRound, LogOut,
-  Landmark, Mail, RefreshCw, Search, Settings, ShoppingCart, SquarePen, Users, Wrench, FilePlus2,
+  Activity, Landmark, Mail, RefreshCw, Search, Settings, ShoppingCart, SquarePen, Users, Wrench, FilePlus2,
 } from 'lucide-react'
 import { useAuth } from '../auth/AuthContext'
 import { api, type SidebarCounts } from '../api/client'
@@ -26,6 +26,7 @@ const Icon = {
   Dashboard: <ChartColumn />,
   Search: <Search />,
   Refresh: <RefreshCw />,
+  Activity: <Activity />,
   Wrench: <Wrench />,
   Users: <Users />,
   Contact: <Contact />,
@@ -82,9 +83,10 @@ const navSections: NavSection[] = [
   {
     kicker: 'Records',
     items: [
-      // A renewal's ASIC runs are on its page; a lead's lookup on the lead's page, and other
-      // lookups under Leads. Their lists keep their addresses (/admin/renewals) for digging.
+      // Renewals: one row per paid name. ASIC runs: every try at ASIC across them, the latest first.
+      // A lead's lookup is on the lead's page, and other lookups under Leads.
       { to: '/admin/renewal-orders', label: 'Renewals', icon: Icon.Refresh },
+      { to: '/admin/renewals', label: 'ASIC runs', icon: Icon.Activity },
       { to: '/admin/leads', label: 'Leads', icon: Icon.Users },
       { to: '/admin/ontraport-sales', label: 'Ontraport sales', icon: Icon.Cart },
       { to: '/admin/asic-keys', label: 'Key letters', icon: Icon.Key },
@@ -109,7 +111,7 @@ const allItems = navSections.flatMap((s) => s.items)
  * Pages whose list left the sidebar light where they're reached from.
  */
 function activeItem(pathname: string, search: string): NavItem | undefined {
-  const reachedFrom: Record<string, string> = { '/admin/searches': '/admin/leads', '/admin/renewals': '/admin/renewal-orders' }
+  const reachedFrom: Record<string, string> = { '/admin/searches': '/admin/leads' }
   for (const [from, to] of Object.entries(reachedFrom))
     if (pathname === from || pathname.startsWith(from + '/')) pathname = to
   const view = new URLSearchParams(search).get('view')

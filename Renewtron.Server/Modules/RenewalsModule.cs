@@ -104,50 +104,8 @@ public sealed class RenewalsModule : ICarterModule
         admin.MapGet("/", async ([AsParameters] RenewalListRequest request, ApplicationDbContext db) =>
         {
             var list = await RenewalAdminQueries.ListAsync(db, request.ToQuery());
-            var stats = await RenewalAdminQueries.StatsAsync(db);
-            return Results.Ok(new { totalCount = list.TotalCount, page = list.Page, pageSize = list.PageSize, items = list.Items, facets = list.Facets, stats });
-        });
-
-        admin.MapPost("/retry-bulk", async (
-            ApplicationDbContext db,
-            IBackgroundJobClient jobs,
-            DateTime? dateFrom = null,
-            DateTime? dateTo = null,
-            string? source = null) =>
-        {
-            IQueryable<RenewalRequest> q = db.RenewalRequests
-                .Include(r => r.StripePayment)
-                .Where(r => r.Status == RenewalStatus.Failed && r.HandledAt == null);
-
-            if (dateFrom.HasValue) q = q.Where(r => r.InitiatedAt >= dateFrom.Value);
-            if (dateTo.HasValue)
-            {
-                var dt = dateTo.Value.AddDays(1);
-                q = q.Where(r => r.InitiatedAt < dt);
-            }
-            if (!string.IsNullOrWhiteSpace(source) && Enum.TryParse<RenewalSource>(source, true, out var src))
-                q = q.Where(r => r.Source == src);
-
-            var candidates = await q.ToListAsync();
-            var retried = 0;
-            var skipped = 0;
-            var skippedPaymentRisk = 0;
-
-            foreach (var renewal in candidates)
-            {
-                switch (RenewalRetry.Check(renewal))
-                {
-                    case RetryBlock.MayHoldPayment: skippedPaymentRisk++; continue;
-                    case not null: skipped++; continue;
-                }
-                RenewalRetry.Requeue(renewal);
-                jobs.Enqueue<IRenewalProcessingService>(s => s.ProcessRenewalAsync(renewal.Id));
-                retried++;
-            }
-
-            if (retried > 0) RenewalOrderService.EnqueueRefresh(jobs);
-            await db.SaveChangesAsync();
-            return Results.Ok(new { retried, skipped, skippedPaymentRisk });
+            var summary = await RenewalAdminQueries.RunsSummaryAsync(db);
+            return Results.Ok(new { totalCount = list.TotalCount, page = list.Page, pageSize = list.PageSize, items = list.Items, facets = list.Facets, summary });
         });
 
         // Repairs DB-vs-queue divergence (orphaned Pending rows, stale Processing rows).

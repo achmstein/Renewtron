@@ -47,7 +47,7 @@ export function ReconcileDialog({ open, onClose, onDone }: { open: boolean; onCl
     <Dialog open={open} onOpenChange={(o) => { if (!o && !liveMutation.isPending) onClose() }}>
       <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Reconcile renewals</DialogTitle>
+          <DialogTitle>Repair stuck runs</DialogTitle>
           <DialogDescription>
             Safe renewals are re-queued; any that may already hold an ASIC payment are flagged for you.
           </DialogDescription>

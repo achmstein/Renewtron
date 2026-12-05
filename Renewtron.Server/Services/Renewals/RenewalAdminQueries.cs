@@ -94,7 +94,8 @@ public static class RenewalAdminQueries
         var now = DateTime.UtcNow;
 
         var rows = await query
-            .OrderByDescending(r => r.InitiatedAt)
+            // The latest try at ASIC first: a retried renewal comes back to the top when it runs again.
+            .OrderByDescending(r => r.LastAttemptAt ?? r.InitiatedAt)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .Select(r => new
@@ -115,6 +116,7 @@ public static class RenewalAdminQueries
                 failedAtStep = r.FailedAtStep,
                 errorCategory = r.ErrorCategory,
                 attemptCount = r.AttemptCount,
+                lastAttemptAt = r.LastAttemptAt,
                 nextRetryAt = r.NextRetryAt,
                 handledAt = r.HandledAt,
                 transactionReference = r.TransactionReference,
@@ -135,7 +137,7 @@ public static class RenewalAdminQueries
         {
             r.id, r.abn, r.businessName, r.renewalYears, r.amount, r.status, r.source, r.isTest,
             r.paymentType, r.initiatedAt, r.completedAt, r.email, r.errorMessage, r.failedAtStep,
-            r.errorCategory, r.attemptCount, r.nextRetryAt,
+            r.errorCategory, r.attemptCount, r.lastAttemptAt, r.nextRetryAt,
             r.transactionReference, r.bpayReference, r.bpayPaidAt, r.initiatedByLabel, r.stripePaymentSucceeded,
             r.cardBrand, r.cardLast4, r.lead,
             timeInStatusHours = r.completedAt.HasValue
@@ -147,144 +149,45 @@ public static class RenewalAdminQueries
     }
 
     /// <summary>
-    /// Deliberately computed on the UNFILTERED table: these read as global KPIs, and when they
-    /// silently tracked the grid filter a status=Failed filter made the success rate 0% and
-    /// revenue $0. Day/month boundaries are AEST — the business (and every recurring job) runs
-    /// on Sydney time, not UTC.
+    /// The top of the ASIC runs page: when Renewtron last tried a name at ASIC, and how today's
+    /// and the last 7 days' tries went. Unfiltered, and without test customers. A try counts on
+    /// the day of its latest attempt; days are Sydney days, like every recurring job.
     /// </summary>
-    public static async Task<object> StatsAsync(ApplicationDbContext db)
+    public static async Task<object> RunsSummaryAsync(ApplicationDbContext db)
     {
         var now = DateTime.UtcNow;
-        var all = db.RenewalRequests.AsNoTracking().Where(r => !r.IsTest); // test customers aren't revenue
         var aest = TimeZoneInfo.FindSystemTimeZoneById("AUS Eastern Standard Time");
         var aestNow = TimeZoneInfo.ConvertTimeFromUtc(now, aest);
         var todayStart = TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(aestNow.Date, DateTimeKind.Unspecified), aest);
-        var yesterdayStart = todayStart.AddDays(-1);
-        var fourteenDaysAgo = todayStart.AddDays(-13);
-        var monthStart = TimeZoneInfo.ConvertTimeToUtc(new DateTime(aestNow.Year, aestNow.Month, 1, 0, 0, 0, DateTimeKind.Unspecified), aest);
-        var thirtyDaysAgo = now.AddDays(-30);
+        var weekStart = todayStart.AddDays(-6);
         var staleCutoff = now.AddHours(-2);
 
-        // Success rate over DECIDED outcomes: completed vs failures that are actually
-        // final. Timing states (not-due-yet, in-progress recheck, scheduled auto-retry)
-        // aren't decisions and used to drag the rate to a meaningless 41%.
-        var thirty = await all
-            .Where(r => r.InitiatedAt >= thirtyDaysAgo)
-            .GroupBy(r => 1)
-            .Select(g => new
-            {
-                Total = g.Count(),
-                Completed = g.Count(r => r.Status == RenewalStatus.Completed),
-                RealFailed = g.Count(r => r.Status == RenewalStatus.Failed
-                    && r.NextRetryAt == null
-                    && r.ErrorCategory != RenewalErrorCategories.NotDueYet
-                    && r.ErrorCategory != RenewalErrorCategories.AlreadyInProgress),
-            })
-            .FirstOrDefaultAsync();
-        var total30d = thirty?.Total ?? 0;
-        var completed30d = thirty?.Completed ?? 0;
-        var decided30d = completed30d + (thirty?.RealFailed ?? 0);
-        var successRate30d = decided30d > 0 ? Math.Round((decimal)completed30d * 100m / decided30d, 1) : 0m;
-
-        // Avg completion minutes — the 100 most recent completions; a retried renewal
-        // measures from its last attempt, not the original initiation days earlier.
-        var completionSamples = await all
-            .Where(r => r.Status == RenewalStatus.Completed && r.CompletedAt != null && r.CompletedAt >= thirtyDaysAgo)
-            .OrderByDescending(r => r.CompletedAt)
-            .Select(r => new { r.InitiatedAt, r.LastAttemptAt, CompletedAt = r.CompletedAt!.Value })
-            .Take(100)
+        var recent = await db.RenewalRequests.AsNoTracking()
+            .Where(r => !r.IsTest && (r.LastAttemptAt ?? r.InitiatedAt) >= weekStart)
+            .Select(r => new { At = r.LastAttemptAt ?? r.InitiatedAt, r.Status, r.NextRetryAt, r.ErrorCategory, r.HandledAt })
             .ToListAsync();
-        decimal? avgCompletionMinutes = null;
-        if (completionSamples.Count > 0)
+
+        object Tally(DateTime from)
         {
-            var totalMinutes = completionSamples.Sum(s => (s.CompletedAt - (s.LastAttemptAt ?? s.InitiatedAt)).TotalMinutes);
-            avgCompletionMinutes = (decimal)Math.Round(totalMinutes / completionSamples.Count, 1);
+            var rows = recent.Where(r => r.At >= from).ToList();
+            bool WillRetry(RenewalStatus s, DateTime? next, string? cat) =>
+                s == RenewalStatus.Failed && (next != null || cat == RenewalErrorCategories.NotDueYet);
+            return new
+            {
+                tried = rows.Count,
+                renewed = rows.Count(r => r.Status == RenewalStatus.Completed),
+                going = rows.Count(r => (r.Status == RenewalStatus.Pending || r.Status == RenewalStatus.Processing) && r.At >= staleCutoff),
+                stuck = rows.Count(r => (r.Status == RenewalStatus.Pending || r.Status == RenewalStatus.Processing) && r.At < staleCutoff && r.HandledAt == null),
+                willRetry = rows.Count(r => WillRetry(r.Status, r.NextRetryAt, r.ErrorCategory)),
+                failed = rows.Count(r => r.Status == RenewalStatus.Failed && !WillRetry(r.Status, r.NextRetryAt, r.ErrorCategory)),
+            };
         }
 
-        var revenueMtd = await all
-            .Where(r => r.Status == RenewalStatus.Completed && r.CompletedAt != null && r.CompletedAt >= monthStart)
-            .SumAsync(r => (decimal?)r.Amount) ?? 0m;
+        var lastAttemptAt = await db.RenewalRequests.AsNoTracking().Where(r => !r.IsTest)
+            .MaxAsync(r => (DateTime?)(r.LastAttemptAt ?? r.InitiatedAt));
+        var lastRenewedAt = await db.RenewalRequests.AsNoTracking().Where(r => !r.IsTest && r.Status == RenewalStatus.Completed)
+            .MaxAsync(r => r.CompletedAt);
 
-        // Honest pipeline split. "In flight" is only what actually has a live run;
-        // stale rows are surfaced as stuck (the reconciliation sweep repairs them),
-        // scheduled retries carry their NextRetryAt, and needs-review is the human queue.
-        var pipelineRows = await all
-            .Where(r => r.Status == RenewalStatus.Pending || r.Status == RenewalStatus.Processing || r.Status == RenewalStatus.Failed)
-            .Select(r => new { r.Status, r.Amount, r.InitiatedAt, r.LastAttemptAt, r.NextRetryAt, r.ErrorCategory, r.HandledAt })
-            .ToListAsync();
-        var inflight = pipelineRows.Where(r => r.Status != RenewalStatus.Failed).ToList();
-        var liveValue = inflight.Where(r => (r.LastAttemptAt ?? r.InitiatedAt) >= staleCutoff).Sum(r => r.Amount);
-        var stuckRows = inflight.Where(r => r.HandledAt == null && (r.LastAttemptAt ?? r.InitiatedAt) < staleCutoff).ToList();
-        var stuckValue = stuckRows.Sum(r => r.Amount);
-        var stuckCount = stuckRows.Count;
-        var scheduledRetryValue = pipelineRows
-            .Where(r => r.Status == RenewalStatus.Failed && r.NextRetryAt != null)
-            .Sum(r => r.Amount);
-        // Close to WorkQueues.RenewalNeedsPerson (the "Renewals to fix" queue), which also requires the client paid.
-        var needsReviewRows = pipelineRows
-            .Where(r => r.Status == RenewalStatus.Failed && r.HandledAt == null && r.NextRetryAt == null && r.ErrorCategory != RenewalErrorCategories.NotDueYet)
-            .ToList();
-        var needsReviewCount = needsReviewRows.Count;
-        var needsReviewValue = needsReviewRows.Sum(r => r.Amount);
-
-        var failedValue30d = await all
-            .Where(r => r.Status == RenewalStatus.Failed && r.InitiatedAt >= thirtyDaysAgo)
-            .SumAsync(r => (decimal?)r.Amount) ?? 0m;
-
-        var todayCount = await all.CountAsync(r => r.InitiatedAt >= todayStart);
-        var yesterdayCount = await all.CountAsync(r => r.InitiatedAt >= yesterdayStart && r.InitiatedAt < todayStart);
-        decimal? deltaPct = null;
-        if (yesterdayCount > 0)
-            deltaPct = Math.Round(((decimal)(todayCount - yesterdayCount) * 100m) / yesterdayCount, 1);
-
-        // AEST day buckets (the timezone shift isn't EF-translatable; bucket in memory).
-        var dailyTimes = await all
-            .Where(r => r.InitiatedAt >= fourteenDaysAgo)
-            .Select(r => r.InitiatedAt)
-            .ToListAsync();
-        var dailyMap = dailyTimes
-            .GroupBy(t => DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(t, aest).Date))
-            .ToDictionary(g => g.Key, g => g.Count());
-        var daily14d = Enumerable.Range(0, 14).Select(i =>
-        {
-            var date = DateOnly.FromDateTime(aestNow.Date.AddDays(-13 + i));
-            return new { date = date.ToString("yyyy-MM-dd"), count = dailyMap.GetValueOrDefault(date, 0) };
-        }).ToList();
-
-        // Failure breakdown by category (typed, actionable) — retryable categories are
-        // the machine's problem, the rest are the operator's.
-        var categoryBreakdown = await all
-            .Where(r => r.Status == RenewalStatus.Failed && r.InitiatedAt >= thirtyDaysAgo && r.ErrorCategory != null)
-            .GroupBy(r => r.ErrorCategory)
-            .Select(g => new { Category = g.Key!, Count = g.Count() })
-            .OrderByDescending(g => g.Count)
-            .ToListAsync();
-
-        return new
-        {
-            successRate30d,
-            completed30d,
-            decided30d,
-            total30d,
-            avgCompletionMinutes,
-            revenueMtd,
-            liveValue,
-            stuckValue,
-            stuckCount,
-            scheduledRetryValue,
-            needsReviewCount,
-            needsReviewValue,
-            failedValue30d,
-            today = todayCount,
-            yesterday = yesterdayCount,
-            deltaPct,
-            daily14d,
-            errorCategoryBreakdown = categoryBreakdown.Select(c => new
-            {
-                category = c.Category,
-                count = c.Count,
-                retryable = c.Category == RenewalErrorCategories.Transient || c.Category == RenewalErrorCategories.AlreadyInProgress,
-            }).ToList(),
-        };
+        return new { lastAttemptAt, lastRenewedAt, today = Tally(todayStart), week = Tally(weekStart) };
     }
 }
