@@ -51,8 +51,10 @@ public class StripePaymentService : IStripePaymentService
                 Amount = (long)(amount * 100), // Stripe expects amount in cents
                 Currency = "aud",
                 Description = description,
-                ReceiptEmail = customerEmail,
-                Metadata = metadata,
+                // No ReceiptEmail: Stripe emails a receipt to it on every live charge, whatever
+                // the Dashboard's receipt setting says. The address goes in metadata instead,
+                // so the payment still shows who paid.
+                Metadata = new Dictionary<string, string>(metadata) { ["customer_email"] = customerEmail },
                 AutomaticPaymentMethods = new PaymentIntentAutomaticPaymentMethodsOptions
                 {
                     Enabled = true,

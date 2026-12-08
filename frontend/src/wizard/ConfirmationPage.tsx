@@ -2,10 +2,14 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { api, type LeadDto, type RenewalStatusItem } from '../api/client'
 import GridBackground from '../components/GridBackground'
+import PortalHandoff from './PortalHandoff'
 import UserDetailsSummary from '../components/UserDetailsSummary'
 import { getPrefill } from '../lib/prefill'
 import { loadSiteConfig } from '../lib/siteConfig'
 import { FunnelStep, trackStep } from '../lib/tracking'
+
+/** How long the "payment received" message stays before the portal. */
+const REDIRECT_AFTER_SECONDS = 8
 
 export default function ConfirmationPage() {
   const { leadId } = useParams<{ leadId: string }>()
@@ -82,31 +86,24 @@ export default function ConfirmationPage() {
     })
   }, [renewals.length, leadId, lead?.abn, totalAmount])
 
-  // Leave for the portal once the conversion above is recorded (it goes by sendBeacon, so it
-  // survives the navigation) — or after a few seconds whatever happens, so nobody waits here.
+  // A short message before the portal: it gives the portal the few seconds it needs to set up
+  // the new account from this purchase, so the sign-in link lands straight in. The countdown
+  // starts once the names are in (and the conversion above recorded); Continue skips it.
+  const [secondsLeft, setSecondsLeft] = useState(REDIRECT_AFTER_SECONDS)
   useEffect(() => {
-    if (!signInUrl) return
-    if (!loading) { window.location.replace(signInUrl); return }
-    const t = window.setTimeout(() => window.location.replace(signInUrl), 4000)
+    if (!signInUrl || loading) return
+    if (secondsLeft <= 0) { window.location.replace(signInUrl); return }
+    const t = window.setTimeout(() => setSecondsLeft((s) => s - 1), 1000)
     return () => window.clearTimeout(t)
-  }, [signInUrl, loading])
+  }, [signInUrl, loading, secondsLeft])
 
   if (signInUrl) {
     return (
-      <div className="relative isolate overflow-auto flex-1">
-        <GridBackground />
-        <div className="mx-auto max-w-md px-6 py-24 text-center">
-          <svg className="mx-auto h-12 w-12 animate-spin text-brand" fill="none" viewBox="0 0 24 24">
-            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-          </svg>
-          <h1 className="mt-6 text-xl font-semibold text-gray-900">Payment received — taking you to your portal…</h1>
-          <p className="mt-2 text-sm text-gray-600">
-            Not moving?{' '}
-            <a href={signInUrl} className="font-medium text-brand hover:text-brand-dark">Go to my portal</a>
-          </p>
-        </div>
-      </div>
+      <PortalHandoff
+        names={renewals.map((r) => r.businessName).filter(Boolean)}
+        secondsLeft={loading ? null : secondsLeft}
+        signInUrl={signInUrl}
+      />
     )
   }
 
