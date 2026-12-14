@@ -343,7 +343,7 @@ function SignatureCard({ requestId, signature: s }: { requestId: string; signatu
         <CardAction className="flex flex-wrap gap-2">
           {/* The page that goes to ASIC with the key enquiry. */}
           <Button asChild size="sm">
-            <a href={`/api/admin/asic-key-requests/${requestId}/declaration.pdf`} target="_blank" rel="noreferrer"><FileText />Declaration PDF</a>
+            <a href={`/api/admin/asic-key-requests/${requestId}/declaration.pdf`} target="_blank" rel="noreferrer"><FileText />Letter of authority (PDF)</a>
           </Button>
           <Button asChild size="sm" variant="outline">
             <a href={s.signatureDataUrl} download={fileName}><Download />Signature image</a>

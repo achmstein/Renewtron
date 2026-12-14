@@ -402,7 +402,7 @@ function FormValues({ row }: { row: Row }) {
     ['Telephone (area / number)', `${row.phonePrefix} ${row.phoneNumber}`.trim()],
     ['Your email address', row.email],
     ['Attach documents', 'Yes — the signed declaration PDF (below), then tick both declarations'],
-    ['Description of document', 'Signed declaration of the business name holder'],
+    ['Description of document', 'Letter of authority signed by the business name holder'],
   ]
   return (
     <dl className="divide-y rounded-lg border text-sm">
@@ -417,7 +417,7 @@ function FormValues({ row }: { row: Row }) {
         <dd className="min-w-0 sm:col-span-3">
           {row.signed === false
             ? <span className="text-muted-foreground">Not signed yet: don’t send it</span>
-            : <a className="font-medium text-primary underline-offset-4 hover:underline" href={`/api/admin/asic-key-requests/${row.id}/declaration.pdf`} target="_blank" rel="noreferrer">Signed declaration (PDF)</a>}
+            : <a className="font-medium text-primary underline-offset-4 hover:underline" href={`/api/admin/asic-key-requests/${row.id}/declaration.pdf`} target="_blank" rel="noreferrer">Letter of authority (PDF)</a>}
         </dd>
       </div>
     </dl>

@@ -14,6 +14,9 @@ public class SignatureServiceTests
 {
     private const string ContactId = "1158509";
 
+    /// <summary>What a client signs today, with the authority to email their key to us.</summary>
+    private static readonly string Authority = string.Join('\n', SignatureService.DeclarationFor("keys@idealbusiness.com.au"));
+
     /// <summary>Ontraport, answering only "when did this contact last pay".</summary>
     public class FakeOntraport : DispatchProxy
     {
@@ -68,7 +71,7 @@ public class SignatureServiceTests
         Assert.Equal("Jane Citizen", row.FullName);
         Assert.Equal(ContactId, row.OntraportContactId);
         Assert.Equal("Acme Plumbing\nAcme Gas", row.BusinessNames);
-        Assert.Equal(string.Join('\n', SignatureService.Declaration), row.Declaration);
+        Assert.Equal(string.Join('\n', SignatureService.DeclarationFor(new Renewtron.Settings.AsicKeyRequestSettings().RequestEmail)), row.Declaration);
         Assert.Equal("1.2.3.4", row.IpAddress);
     }
 
@@ -147,8 +150,8 @@ public class SignatureServiceTests
         var unsigned = Request("424242", "nobody@example.com");
         db.AsicKeyRequests.AddRange(byContact, byEmail, unsigned);
         db.SignedDeclarations.AddRange(
-            new SignedDeclaration { Id = Guid.NewGuid(), Source = "Ontraport", OntraportContactId = ContactId, FullName = "S", Declaration = "d", SignaturePng = [1] },
-            new SignedDeclaration { Id = Guid.NewGuid(), Source = "Checkout", Email = "Jane@Example.com", FullName = "J", Declaration = "d", SignaturePng = [1] });
+            new SignedDeclaration { Id = Guid.NewGuid(), Source = "Ontraport", OntraportContactId = ContactId, FullName = "S", Declaration = Authority, SignaturePng = [1] },
+            new SignedDeclaration { Id = Guid.NewGuid(), Source = "Checkout", Email = "Jane@Example.com", FullName = "J", Declaration = Authority, SignaturePng = [1] });
         db.SaveChanges();
 
         var signed = SignatureService.WhereSigned(db.AsicKeyRequests, db).Select(r => r.Id).ToHashSet();
@@ -159,6 +162,46 @@ public class SignatureServiceTests
         byEmail.Email = "JANE@example.com";
         var ids = await SignatureService.SignedIdsAsync(db, [byContact, byEmail, unsigned]);
         Assert.Equal(new HashSet<Guid> { byContact.Id, byEmail.Id }, ids);
+    }
+
+    [Fact]
+    public async Task The_client_authorises_ASIC_to_email_the_key_to_the_inbox_the_enquiry_names()
+    {
+        using var db = NewDb();
+        var settings = new Renewtron.Settings.AsicKeyRequestSettings { RequestEmail = " keys@idealbusiness.com.au " };
+        var service = new SignatureService(db, FakeOntraport.Create(null), keyRequests: new Snapshot(settings));
+
+        Assert.Equal("As the business name holder, I authorise my ASIC key to be emailed to keys@idealbusiness.com.au.", service.Declaration[0]);
+        Assert.Equal(3, service.Declaration.Count);
+    }
+
+    [Fact]
+    public async Task A_declaration_signed_without_the_authority_does_not_count()
+    {
+        using var db = NewDb();
+        var request = new AsicKeyRequest
+        {
+            Id = Guid.NewGuid(), OntraportContactId = ContactId, Email = "jane@example.com", GivenNames = "A", FamilyName = "B",
+            Abn = "12345678901", BusinessName = "X", CreatedAt = DateTime.UtcNow,
+        };
+        db.AsicKeyRequests.Add(request);
+        db.SignedDeclarations.Add(new SignedDeclaration
+        {
+            Id = Guid.NewGuid(), Source = "Ontraport", OntraportContactId = ContactId, FullName = "A B",
+            Declaration = "I am the business name holder (the applicant)…", SignaturePng = [1],
+        });
+        db.SaveChanges();
+
+        Assert.Empty(SignatureService.WhereSigned(db.AsicKeyRequests, db));
+        Assert.Single(SignatureService.WhereSigned(db.AsicKeyRequests, db, signed: false));
+        Assert.Empty(await SignatureService.SignedIdsAsync(db, [request]));
+        Assert.Null(await SignatureService.FindRowForAsync(db, ContactId, request.Email));
+    }
+
+    private sealed class Snapshot(Renewtron.Settings.AsicKeyRequestSettings value) : Microsoft.Extensions.Options.IOptionsSnapshot<Renewtron.Settings.AsicKeyRequestSettings>
+    {
+        public Renewtron.Settings.AsicKeyRequestSettings Value => value;
+        public Renewtron.Settings.AsicKeyRequestSettings Get(string? name) => value;
     }
 
     [Fact]
@@ -189,7 +232,7 @@ public class SignedDeclarationPdfTests
             Id = Guid.NewGuid(), SignedAt = new DateTime(2026, 12, 14, 8, 16, 0, DateTimeKind.Utc), Source = "Ontraport",
             FullName = "Jane Sample", Email = "jane@example.com", Abn = "12345678901",
             BusinessNames = "SAMPLE PLUMBING SERVICES\nSAMPLE GAS FITTING",
-            Declaration = string.Join('\n', SignatureService.Declaration), SignaturePng = png, IpAddress = "203.0.113.7",
+            Declaration = string.Join('\n', SignatureService.DeclarationFor("keys@idealbusiness.com.au")), SignaturePng = png, IpAddress = "203.0.113.7",
         };
 
         var pdf = SignedDeclarationPdf.Build(signed);
@@ -203,9 +246,11 @@ public class SignedDeclarationPdfTests
         Assert.Contains("12 345 678 901", text);
         Assert.Contains("SAMPLE GAS FITTING", text);
         Assert.Contains("206B(1)", text);
+        Assert.Contains("Letter of authority", text);
+        Assert.Contains("emailed to keys@idealbusiness.com.au", text);
         Assert.Contains("14 December 2026", text); // 7:16 pm in Sydney
         Assert.NotEmpty(page.GetImages());
-        Assert.Equal("Signed-declaration-Jane-Sample.pdf", SignedDeclarationPdf.FileName(signed));
+        Assert.Equal("Letter-of-authority-Jane-Sample.pdf", SignedDeclarationPdf.FileName(signed));
     }
 
     [Fact]
@@ -214,7 +259,7 @@ public class SignedDeclarationPdfTests
         var signed = new SignedDeclaration
         {
             Id = Guid.NewGuid(), SignedAt = DateTime.UtcNow, Source = "Checkout", FullName = "Jane Sample",
-            Declaration = string.Join('\n', SignatureService.Declaration),
+            Declaration = string.Join('\n', SignatureService.DeclarationFor("keys@idealbusiness.com.au")),
             SignaturePng = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, .. new byte[200]],
         };
         using var doc = UglyToad.PdfPig.PdfDocument.Open(SignedDeclarationPdf.Build(signed));

@@ -23,7 +23,7 @@ public static class SignedDeclarationPdf
     public static string FileName(SignedDeclaration s)
     {
         var who = new string((s.FullName ?? "").Where(c => char.IsAsciiLetterOrDigit(c) || c == ' ').ToArray()).Trim().Replace(' ', '-');
-        return $"Signed-declaration{(who.Length > 0 ? "-" + who : "")}.pdf";
+        return $"Letter-of-authority{(who.Length > 0 ? "-" + who : "")}.pdf";
     }
 
     public static byte[] Build(SignedDeclaration s)
@@ -36,10 +36,10 @@ public static class SignedDeclarationPdf
         var y = page.PageSize.Height - Margin;
 
         // ---- title --------------------------------------------------------------------
-        page.AddText("Business name holder's declaration", 18, new PdfPoint(Margin, y - 4), bold);
+        page.AddText("Letter of authority", 18, new PdfPoint(Margin, y - 4), bold);
         y -= 26;
         page.SetTextAndFillColor(90, 98, 112);
-        page.AddText("Signed electronically, for ASIC", Body, new PdfPoint(Margin, y), font);
+        page.AddText("From the business name holder, signed electronically, for ASIC", Body, new PdfPoint(Margin, y), font);
         page.ResetColor();
         y -= 16;
         Rule(page, y, width);
@@ -71,7 +71,7 @@ public static class SignedDeclarationPdf
         y -= 14;
 
         // ---- the declaration, as it was on screen -------------------------------------
-        page.AddText("By signing below I confirm that:", Body + 1, new PdfPoint(Margin, y), bold);
+        page.AddText("By signing below I declare:", Body + 1, new PdfPoint(Margin, y), bold);
         y -= Leading + 6;
         var points = s.Declaration.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         const double indent = 22;

@@ -293,7 +293,7 @@ public static class EmailTemplateCatalog
             """),
 
         new(SignRequest, "Please sign for your ASIC key",
-            "Sent from a key request (or to everyone waiting) when the client hasn't signed the declaration ASIC needs before it will send their ASIC key.",
+            "Sent from a key request (or to everyone waiting) when the client hasn't signed the letter of authority ASIC needs before it will send their ASIC key.",
             "keyRequest",
             [
                 FullName,
@@ -310,11 +310,11 @@ public static class EmailTemplateCatalog
             "One signature needed",
             """
             <p>Hi {{ first_name }},</p>
-            <p>To get the ASIC key for {{ your_names }}, ASIC needs a declaration signed by you as the business name holder:</p>
+            <p>To get the ASIC key for {{ your_names }}, ASIC needs a letter of authority signed by you as the business name holder:</p>
             {% for name in business_names %}
             <p><strong>{{ name }}</strong></p>
             {% endfor %}
-            <p>It takes less than a minute: open the link, read the two points and sign with your finger or mouse.</p>
+            <p>It takes less than a minute: open the link, read the declaration and sign with your finger or mouse. It also authorises ASIC to email your ASIC key to us, so we can pass it on.</p>
             <div class="button-row"><a class="button" href="{{ sign_url }}">Sign the declaration</a></div>
             <p>As soon as you've signed, we send your request to ASIC, and ASIC emails your ASIC key.</p>
             """),

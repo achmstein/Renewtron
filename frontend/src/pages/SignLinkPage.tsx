@@ -7,7 +7,7 @@ import SignStep from '../wizard/SignStep'
 /*
  * /sign?t=… — the link we email a client who hasn't signed the declaration ASIC needs before it
  * will send their ASIC key (they paid before the signing page existed, or left it). Same page as
- * after paying, greeting them by name; then a thank-you.
+ * after paying; then a thank-you.
  */
 
 type View =
@@ -38,7 +38,7 @@ export default function SignLinkPage() {
     return (
       <SignStep
         names={view.names}
-        fromLink={{ firstName: view.firstName }}
+        fromLink
         send={async (signature) => {
           const r = await api.sign({ token, signature })
           if (r.status !== 'signed') throw new Error('This link has expired. Please contact us for a new one.')

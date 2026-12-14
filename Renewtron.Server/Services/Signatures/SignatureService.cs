@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Renewtron.Abstractions;
 using Renewtron.Data;
+using Renewtron.Settings;
 
 namespace Renewtron.Services;
 
@@ -28,7 +30,8 @@ public sealed record SignInput(Guid? LeadId, string? ContactId, string? Signatur
 /// <see cref="Window"/>, or an Ontraport contact with a paid invoice that recent. Nothing about
 /// the customer is sent back to the page.
 /// </summary>
-public sealed class SignatureService(ApplicationDbContext db, IOntraportSalesService ontraport, SignLinks? links = null)
+public sealed class SignatureService(ApplicationDbContext db, IOntraportSalesService ontraport, SignLinks? links = null,
+    IOptionsSnapshot<AsicKeyRequestSettings>? keyRequests = null)
 {
     /// <summary>How long after paying the declaration can be signed.</summary>
     public static readonly TimeSpan Window = TimeSpan.FromHours(2);
@@ -39,12 +42,31 @@ public sealed class SignatureService(ApplicationDbContext db, IOntraportSalesSer
     /// <summary>A drawn signature is a few KB; anything this big isn't one.</summary>
     public const int MaxPngBytes = 300 * 1024;
 
-    /// <summary>ASIC's own declaration (the business name lodgement wording), point by point.</summary>
-    public static readonly IReadOnlyList<string> Declaration =
+    /// <summary>
+    /// The words that make it a letter of authority: ASIC sends the key to someone other than the
+    /// holder only with the holder's signed authority naming the address. A declaration without
+    /// them (signed before they were added) doesn't count as signed.
+    /// </summary>
+    public const string AuthorityMarker = "authorise my ASIC key to be emailed to";
+
+    /// <summary>
+    /// What the client signs, point by point: the authority for ASIC to email their key to
+    /// <paramref name="keyEmail"/> (the inbox the enquiry asks for), then ASIC's own declaration
+    /// (the business name lodgement wording).
+    /// </summary>
+    public static IReadOnlyList<string> DeclarationFor(string keyEmail) =>
     [
+        $"As the business name holder, I {AuthorityMarker} {keyEmail.Trim()}.",
         "I am the business name holder (the applicant), or I am authorised to lodge this application on behalf of the applicant, and I submit this application under the terms and conditions of the ASIC Electronic Lodgement Protocol.",
         "I am not disqualified from managing corporations under section 206B(1) of the Corporations Act 2001; and within the last 5 years I have not been convicted of, or released from prison after being convicted of, any of the criminal offences referred to in section 32(1)(c) or (d) of the Business Names Registration Act 2011.",
     ];
+
+    /// <summary>Where the enquiry asks ASIC to email the key (Settings → ASIC key requests).</summary>
+    public string KeyEmail =>
+        keyRequests?.Value.RequestEmail is { } e && !string.IsNullOrWhiteSpace(e) ? e.Trim() : new AsicKeyRequestSettings().RequestEmail;
+
+    /// <summary>What the page shows and the client signs today.</summary>
+    public IReadOnlyList<string> Declaration => DeclarationFor(KeyEmail);
 
     private static readonly byte[] PngMagic = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
 
@@ -197,8 +219,9 @@ public sealed class SignatureService(ApplicationDbContext db, IOntraportSalesSer
     /// </summary>
     public static IQueryable<AsicKeyRequest> WhereSigned(IQueryable<AsicKeyRequest> requests, ApplicationDbContext db, bool signed = true) =>
         requests.Where(r => db.SignedDeclarations.Any(s =>
-            (r.OntraportContactId != null && s.OntraportContactId == r.OntraportContactId)
-            || (s.Email != null && s.Email == r.Email)) == signed);
+            ((r.OntraportContactId != null && s.OntraportContactId == r.OntraportContactId)
+             || (s.Email != null && s.Email == r.Email))
+            && s.Declaration.Contains(AuthorityMarker)) == signed);
 
     /// <summary>Of these requests, the ids whose client has signed (one query for a page of rows).</summary>
     public static async Task<HashSet<Guid>> SignedIdsAsync(ApplicationDbContext db, IReadOnlyCollection<AsicKeyRequest> requests, CancellationToken ct = default)
@@ -208,6 +231,7 @@ public sealed class SignatureService(ApplicationDbContext db, IOntraportSalesSer
         var emails = requests.Select(r => r.Email.Trim().ToLower()).Where(e => e.Length > 0).Distinct().ToList();
         var found = await db.SignedDeclarations.AsNoTracking()
             .Where(s => (s.OntraportContactId != null && contacts.Contains(s.OntraportContactId)) || (s.Email != null && emails.Contains(s.Email.ToLower())))
+            .Where(s => s.Declaration.Contains(AuthorityMarker))
             .Select(s => new { s.OntraportContactId, s.Email })
             .ToListAsync(ct);
         var signedContacts = found.Where(f => f.OntraportContactId != null).Select(f => f.OntraportContactId!).ToHashSet();
@@ -221,7 +245,7 @@ public sealed class SignatureService(ApplicationDbContext db, IOntraportSalesSer
 
     /// <summary>
     /// The newest declaration signed by this client: by Ontraport contact, else by email.
-    /// Null when they haven't signed one.
+    /// Null when they haven't signed one (or only one without the authority).
     /// </summary>
     public static async Task<object?> FindForAsync(ApplicationDbContext db, string? contactId, string? email, CancellationToken ct = default) =>
         await FindRowForAsync(db, contactId, email, ct) is { } row ? ToDto(row) : null;
@@ -235,6 +259,7 @@ public sealed class SignatureService(ApplicationDbContext db, IOntraportSalesSer
 
         return await db.SignedDeclarations.AsNoTracking()
             .Where(s => (contactId != null && s.OntraportContactId == contactId) || (emailLower != null && s.Email != null && s.Email.ToLower() == emailLower))
+            .Where(s => s.Declaration.Contains(AuthorityMarker))
             .OrderByDescending(s => s.SignedAt)
             .FirstOrDefaultAsync(ct);
     }

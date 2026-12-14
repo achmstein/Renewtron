@@ -102,7 +102,7 @@ public sealed class RenewtronServer
         var name = response.Content.Headers.ContentDisposition?.FileNameStar
                    ?? response.Content.Headers.ContentDisposition?.FileName?.Trim('"')
                    ?? "Signed-declaration.pdf";
-        return new AsicAttachment(name, "Signed declaration of the business name holder", pdf);
+        return new AsicAttachment(name, "Letter of authority signed by the business name holder", pdf);
     }
 
     /// <summary>Marks the row as taken by this person, so the server's own run leaves it alone.</summary>

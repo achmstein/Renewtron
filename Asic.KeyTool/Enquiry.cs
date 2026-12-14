@@ -69,14 +69,23 @@ public sealed class Enquiry
             Email = Email.Trim(),
             PhonePrefix = prefix,
             PhoneNumber = number,
-            Question = Question.Trim().Length > 0
+            Question = WithAttachmentNote(Question.Trim().Length > 0
                 ? Question.Trim()
                 : Render(string.IsNullOrWhiteSpace(settings.MessageTemplate)
                     ? KeyToolSettings.DefaultMessageTemplate
-                    : settings.MessageTemplate, (settings.RequestEmail ?? "").Trim()),
+                    : settings.MessageTemplate, (settings.RequestEmail ?? "").Trim())),
             Attachment = Declaration,
         };
     }
+
+    /// <summary>The sentence ASIC's officer reads first: the holder's signed authority comes with it.</summary>
+    public const string AttachmentNote = "A letter of authority signed by the business name holder is attached.";
+
+    /// <summary>The enquiry text, saying the letter of authority is attached when it is.</summary>
+    private string WithAttachmentNote(string question) =>
+        Declaration is null || question.Contains(AttachmentNote, StringComparison.OrdinalIgnoreCase)
+            ? question
+            : $"{question.TrimEnd().TrimEnd('.')}. {AttachmentNote}";
 
     /// <summary>
     /// Why this row can't be sent, or null when it's good to go. ASIC's form makes the phone

@@ -10,8 +10,8 @@ type Props = {
   send: (signature: string) => Promise<void>
   /** On to the portal. */
   onDone: () => void
-  /** From a signing link rather than straight after paying: no "Payment received", and greets them by name. */
-  fromLink?: { firstName: string }
+  /** From a signing link rather than straight after paying: no "Payment received". */
+  fromLink?: boolean
 }
 
 /**
@@ -69,20 +69,16 @@ export default function SignStep({ names, send, onDone, fromLink }: Props) {
             </p>
           )}
           <h1 className="text-2xl font-bold tracking-tight text-gray-900">Confirm and sign</h1>
-          <p className="mt-2 text-sm text-gray-600">
-            {fromLink
-              ? <>{fromLink.firstName ? <>Hi {fromLink.firstName}, </> : null}ASIC needs your signature before it will send us the ASIC key for</>
-              : <>One last step: ASIC needs your signature before we can act for you on</>}
-            {names.length === 1 ? <> <strong className="text-gray-900">{names[0]}</strong></> : <> your business names</>}.
-          </p>
-          {names.length > 1 ? (
+          {names.length === 1 ? (
+            <p className="mt-3 text-sm font-medium text-gray-900">{names[0]}</p>
+          ) : names.length > 1 ? (
             <ul className="mt-3 list-disc space-y-0.5 pl-5 text-sm font-medium text-gray-900">
               {names.map((n) => <li key={n}>{n}</li>)}
             </ul>
           ) : null}
 
           <div className="mt-6 rounded-lg bg-gray-50 p-4 text-sm text-gray-700 ring-1 ring-gray-100">
-            <p className="font-medium text-gray-900">By signing below you confirm that:</p>
+            <p className="font-medium text-gray-900">By signing below you declare:</p>
             {points === null ? (
               <div className="mt-3 space-y-2" aria-hidden>
                 <div className="h-3 w-full animate-pulse rounded bg-gray-200" />

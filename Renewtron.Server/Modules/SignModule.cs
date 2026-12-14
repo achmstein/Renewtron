@@ -16,7 +16,7 @@ public sealed class SignModule : ICarterModule
     public void AddRoutes(IEndpointRouteBuilder app)
     {
         // The wording the page shows, so what's stored is what was on screen.
-        app.MapGet("/api/sign/declaration", () => Results.Ok(new { points = SignatureService.Declaration }))
+        app.MapGet("/api/sign/declaration", (SignatureService signatures) => Results.Ok(new { points = signatures.Declaration }))
             .WithTags("Wizard");
 
         // A signing link (emailed to a client who hasn't signed): their first name and business
