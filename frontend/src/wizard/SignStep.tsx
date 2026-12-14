@@ -10,6 +10,8 @@ type Props = {
   send: (signature: string) => Promise<void>
   /** On to the portal. */
   onDone: () => void
+  /** From a signing link rather than straight after paying: no "Payment received", and greets them by name. */
+  fromLink?: { firstName: string }
 }
 
 /**
@@ -17,7 +19,7 @@ type Props = {
  * ASIC key to us for a holder who hasn't signed anything, so the customer signs ASIC's
  * declaration here and staff sign ASIC's pages with it.
  */
-export default function SignStep({ names, send, onDone }: Props) {
+export default function SignStep({ names, send, onDone, fromLink }: Props) {
   const [points, setPoints] = useState<string[] | null>(null)
   const [signature, setSignature] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
@@ -58,16 +60,20 @@ export default function SignStep({ names, send, onDone }: Props) {
       <GridBackground />
       <div className="mx-auto max-w-xl px-4 py-10 sm:px-6 sm:py-16">
         <form onSubmit={submit} className="rounded-xl bg-white p-6 shadow-lg ring-1 ring-gray-200 sm:p-8">
-          <p className="inline-flex items-center gap-1.5 rounded-full bg-green-50 px-3 py-1 text-xs font-medium text-green-700 ring-1 ring-inset ring-green-600/20">
-            <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" strokeWidth="2.5" stroke="currentColor" aria-hidden>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-            </svg>
-            Payment received
-          </p>
-          <h1 className="mt-4 text-2xl font-bold tracking-tight text-gray-900">Confirm and sign</h1>
+          {fromLink ? null : (
+            <p className="mb-4 inline-flex items-center gap-1.5 rounded-full bg-green-50 px-3 py-1 text-xs font-medium text-green-700 ring-1 ring-inset ring-green-600/20">
+              <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" strokeWidth="2.5" stroke="currentColor" aria-hidden>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+              </svg>
+              Payment received
+            </p>
+          )}
+          <h1 className="text-2xl font-bold tracking-tight text-gray-900">Confirm and sign</h1>
           <p className="mt-2 text-sm text-gray-600">
-            One last step: ASIC needs your signature before we can act for you
-            {names.length === 1 ? <> on <strong className="text-gray-900">{names[0]}</strong></> : names.length > 1 ? <> on your business names</> : null}.
+            {fromLink
+              ? <>{fromLink.firstName ? <>Hi {fromLink.firstName}, </> : null}ASIC needs your signature before it will send us the ASIC key for</>
+              : <>One last step: ASIC needs your signature before we can act for you on</>}
+            {names.length === 1 ? <> <strong className="text-gray-900">{names[0]}</strong></> : <> your business names</>}.
           </p>
           {names.length > 1 ? (
             <ul className="mt-3 list-disc space-y-0.5 pl-5 text-sm font-medium text-gray-900">
@@ -110,11 +116,11 @@ export default function SignStep({ names, send, onDone }: Props) {
                 <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
               </svg>
             ) : null}
-            {sending ? 'Saving your signature…' : 'Sign and continue'}
+            {sending ? 'Saving your signature…' : fromLink ? 'Sign' : 'Sign and continue'}
           </button>
 
           {/* A paid customer is never stuck here: after a failure they can carry on, and we follow up. */}
-          {failures > 0 ? (
+          {failures > 0 && !fromLink ? (
             <button type="button" onClick={onDone} className="mt-3 block w-full text-center text-sm font-medium text-gray-600 hover:text-gray-900">
               Continue to my portal
             </button>

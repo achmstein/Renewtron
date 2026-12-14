@@ -121,7 +121,12 @@ public static class SignedDeclarationPdf
         }
 
         // ---- footer: how it was signed ------------------------------------------------
-        var how = $"Signed on screen after paying ({(s.Source == "Ontraport" ? "Ontraport order form" : "online checkout")})"
+        var how = (s.Source switch
+                  {
+                      "Ontraport" => "Signed on screen after paying (Ontraport order form)",
+                      "Link" => "Signed on screen from the client's own signing link (sent to their email)",
+                      _ => "Signed on screen after paying (online checkout)",
+                  })
                   + (string.IsNullOrWhiteSpace(s.IpAddress) ? "" : $", from IP {s.IpAddress}")
                   + $". Reference {s.Id:D}.";
         var footY = Margin;

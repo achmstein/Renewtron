@@ -40,6 +40,9 @@ export interface AsicKeyRequestDto {
   keyReceivedAt: string | null
   /** Has the client signed the declaration? ASIC refuses the enquiry without it. Null where it wasn't looked up. */
   signed?: boolean | null
+  /** When the client was last emailed a signing link, and how many times. */
+  signLinkSentAt?: string | null
+  signLinkSends?: number
 }
 
 export interface AsicKeyNotificationDto {
@@ -110,6 +113,11 @@ export const asicKeysAdminApi = {
     signature: SignedDeclarationDto | null
     letter: { id: string; status: string; receivedAt: string; hasKey: boolean } | null
   }>(`/api/admin/asic-key-requests/${id}`),
+  asicKeyRequestSignLink: (id: string) => apiFetch<{ url: string }>(`/api/admin/asic-key-requests/${id}/sign-link`),
+  sendAsicKeyRequestSignLink: (id: string) =>
+    apiFetch<{ to: string; sentAt: string }>(`/api/admin/asic-key-requests/${id}/sign-link/send`, { method: 'POST' }),
+  sendSignLinksToAllWaiting: () =>
+    apiFetch<{ sent: number; alreadyAsked: number; noEmail: number; failed: number }>('/api/admin/asic-key-requests/sign-links/send-all', { method: 'POST' }),
   scanAsicKeys: () => apiFetch<{ jobId: string; message: string }>('/api/admin/asic-keys/scan', { method: 'POST' }),
   retryFailedAsicKeys: () => apiFetch<{ jobId: string; requeued: number; message: string }>('/api/admin/asic-keys/retry-failed', { method: 'POST' }),
   asicKeyJob: (jobId: string) => apiFetch<AsicKeyJobStatus>(`/api/admin/asic-keys/jobs/${encodeURIComponent(jobId)}`),
@@ -126,6 +134,10 @@ export const asicKeysAdminApi = {
     const suffix = qs.toString() ? `?${qs}` : ''
     return apiFetch<{
       totalCount: number
+      /** Open requests whose client still has to sign (like the other header counts, test customers included). */
+      waitingSignatureCount?: number
+      /** Of the to-send (pending + being sent) count, how many wait for a signature. */
+      waitingSignatureToSend?: number
       pendingCount: number
       manualCount: number
       submittedCount: number

@@ -5,6 +5,7 @@ import SiteFooter from './components/SiteFooter'
 import LoginPage from './pages/LoginPage'
 import UpdateAsicKeyPage from './pages/UpdateAsicKeyPage'
 import WelcomePage from './pages/WelcomePage'
+import SignLinkPage from './pages/SignLinkPage'
 import StartPage from './wizard/StartPage'
 import DetailsPage from './wizard/DetailsPage'
 import CheckingPage from './wizard/CheckingPage'
@@ -58,6 +59,9 @@ export default function App() {
 
           {/* After paying on an Ontraport order form: straight into the Business Portal. */}
           <Route path="/welcome" element={<WelcomePage />} />
+
+          {/* The signing link emailed to a client who hasn't signed the declaration ASIC needs. */}
+          <Route path="/sign" element={<SignLinkPage />} />
 
           <Route path="/login" element={<LoginPage />} />
 

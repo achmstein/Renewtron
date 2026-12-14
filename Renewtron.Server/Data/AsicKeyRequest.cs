@@ -59,6 +59,10 @@ public class AsicKeyRequest
     public Guid? AsicKeyNotificationId { get; set; }
     public AsicKeyNotification? AsicKeyNotification { get; set; }
 
+    /// <summary>When the client was last emailed a link to sign the declaration ASIC needs, and how many times.</summary>
+    public DateTime? SignLinkSentAt { get; set; }
+    public int SignLinkSends { get; set; }
+
     public int AttemptCount { get; set; }
     public DateTime CreatedAt { get; set; }
     /// <summary>Last submission attempt (success or failure).</summary>

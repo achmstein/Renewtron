@@ -9,7 +9,7 @@ namespace Renewtron.Modules;
 /// </summary>
 public sealed class SignModule : ICarterModule
 {
-    public sealed record SignRequest(Guid? LeadId, string? ContactId, string? Signature);
+    public sealed record SignRequest(Guid? LeadId, string? ContactId, string? Signature, string? Token = null);
 
     public const string RateLimitPolicy = "sign";
 
@@ -19,12 +19,20 @@ public sealed class SignModule : ICarterModule
         app.MapGet("/api/sign/declaration", () => Results.Ok(new { points = SignatureService.Declaration }))
             .WithTags("Wizard");
 
+        // A signing link (emailed to a client who hasn't signed): their first name and business
+        // names for the page, and whether it's still to sign. Nothing else about them.
+        app.MapGet("/api/sign/link", async (string? t, SignatureService signatures, CancellationToken ct) =>
+        {
+            var (status, firstName, names) = await signatures.LinkAsync(t, ct);
+            return Results.Ok(new { status, firstName, names });
+        }).WithTags("Wizard").RequireRateLimiting(RateLimitPolicy);
+
         app.MapPost("/api/sign", async (SignRequest body, SignatureService signatures, HttpContext http, ILogger<SignModule> logger) =>
         {
             var (ip, ua) = Helpers.ClientInfo(http);
-            var outcome = await signatures.SignAsync(new SignInput(body.LeadId, body.ContactId, body.Signature, ip, ua), http.RequestAborted);
+            var outcome = await signatures.SignAsync(new SignInput(body.LeadId, body.ContactId, body.Signature, ip, ua, body.Token), http.RequestAborted);
             logger.LogInformation("Declaration for {Who}: {Outcome}",
-                body.LeadId is { } id ? $"lead {id}" : $"Ontraport contact {body.ContactId}", outcome);
+                body.LeadId is { } id ? $"lead {id}" : !string.IsNullOrWhiteSpace(body.Token) ? "a signing link" : $"Ontraport contact {body.ContactId}", outcome);
 
             return outcome switch
             {

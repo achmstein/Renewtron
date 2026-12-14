@@ -443,6 +443,12 @@ namespace Renewtron.Migrations
                         .HasMaxLength(4000)
                         .HasColumnType("nvarchar(4000)");
 
+                    b.Property<int>("SignLinkSends")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("SignLinkSentAt")
+                        .HasColumnType("datetime2");
+
                     b.Property<string>("Source")
                         .IsRequired()
                         .HasMaxLength(20)

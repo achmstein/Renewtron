@@ -19,7 +19,8 @@ public enum SignOutcome
     Invalid,
 }
 
-public sealed record SignInput(Guid? LeadId, string? ContactId, string? SignaturePng, string? IpAddress, string? UserAgent);
+/// <param name="Token">A signing link's token (<see cref="SignLinks"/>), for a client who paid before the page existed.</param>
+public sealed record SignInput(Guid? LeadId, string? ContactId, string? SignaturePng, string? IpAddress, string? UserAgent, string? Token = null);
 
 /// <summary>
 /// The declaration signed straight after paying, before the Business Portal. Only the payer can
@@ -27,7 +28,7 @@ public sealed record SignInput(Guid? LeadId, string? ContactId, string? Signatur
 /// <see cref="Window"/>, or an Ontraport contact with a paid invoice that recent. Nothing about
 /// the customer is sent back to the page.
 /// </summary>
-public sealed class SignatureService(ApplicationDbContext db, IOntraportSalesService ontraport)
+public sealed class SignatureService(ApplicationDbContext db, IOntraportSalesService ontraport, SignLinks? links = null)
 {
     /// <summary>How long after paying the declaration can be signed.</summary>
     public static readonly TimeSpan Window = TimeSpan.FromHours(2);
@@ -65,6 +66,8 @@ public sealed class SignatureService(ApplicationDbContext db, IOntraportSalesSer
         var png = DecodePng(input.SignaturePng);
         if (png is null) return SignOutcome.Invalid;
         var contactId = (input.ContactId ?? "").Trim();
+        if (!string.IsNullOrWhiteSpace(input.Token))
+            return links?.Read(input.Token) is { } requestId ? await SignForRequestAsync(requestId, png, input, ct) : SignOutcome.Closed;
         if (input.LeadId is { } leadId) return await SignForLeadAsync(leadId, png, input, ct);
         if (contactId.Length is > 0 and <= 12 && contactId.All(char.IsAsciiDigit)) return await SignForContactAsync(contactId, png, input, ct);
         return SignOutcome.Invalid;
@@ -130,6 +133,35 @@ public sealed class SignatureService(ApplicationDbContext db, IOntraportSalesSer
             BusinessNames = JoinNames(recent.Count > 0 ? recent : latest is null ? [] : [latest.BusinessName]),
         }, png, input, ct);
         return SignOutcome.Signed;
+    }
+
+    /// <summary>From a signing link: the client of that key request, whenever they paid.</summary>
+    private async Task<SignOutcome> SignForRequestAsync(Guid requestId, byte[] png, SignInput input, CancellationToken ct)
+    {
+        var request = await db.AsicKeyRequests.AsNoTracking().FirstOrDefaultAsync(r => r.Id == requestId, ct);
+        if (request is null) return SignOutcome.Closed;
+        if (await FindRowForAsync(db, request.OntraportContactId, request.Email, ct) is not null) return SignOutcome.AlreadySigned;
+
+        await SaveAsync(new SignedDeclaration
+        {
+            Source = "Link",
+            OntraportContactId = request.OntraportContactId,
+            FullName = (request.GivenNames + " " + request.FamilyName).Trim(),
+            Email = request.Email,
+            Abn = request.Abn,
+            BusinessNames = JoinNames(request.AllBusinessNames()),
+        }, png, input, ct);
+        return SignOutcome.Signed;
+    }
+
+    /// <summary>What the signing page shows for a link: whose names, and whether it's still to sign.</summary>
+    public async Task<(string Status, string FirstName, IReadOnlyList<string> Names)> LinkAsync(string? token, CancellationToken ct = default)
+    {
+        if (links?.Read(token) is not { } requestId) return ("invalid", "", []);
+        var request = await db.AsicKeyRequests.AsNoTracking().FirstOrDefaultAsync(r => r.Id == requestId, ct);
+        if (request is null) return ("invalid", "", []);
+        var signed = await FindRowForAsync(db, request.OntraportContactId, request.Email, ct) is not null;
+        return (signed ? "signed" : "open", request.GivenNames.Trim(), request.AllBusinessNames());
     }
 
     private async Task SaveAsync(SignedDeclaration row, byte[] png, SignInput input, CancellationToken ct)

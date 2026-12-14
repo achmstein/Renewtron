@@ -1,7 +1,7 @@
 import { type ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Copy, Download, FileText, Loader2, RefreshCw } from 'lucide-react'
+import { Copy, Download, FileText, Loader2, Mail, RefreshCw } from 'lucide-react'
 import { sileo } from 'sileo'
 import { api, type AsicKeyNotificationDto, type AsicKeyRequestDto, type SignedDeclarationDto } from '../api/client'
 import { statusOf } from './_status'
@@ -206,6 +206,7 @@ export function KeyRequestDetails() {
   const invalidate = useInvalidateKeys()
   const { data: loaded, isPending, isError } = useQuery({ queryKey: ['admin-asic-key-request', id], queryFn: () => api.admin.asicKeyRequest(id!), enabled: !!id })
   const requeue = useMutation({ mutationFn: () => api.admin.requeueAsicKeyRequest(id!), onSettled: invalidate })
+  const sendLink = useMutation({ mutationFn: () => api.admin.sendAsicKeyRequestSignLink(id!), onSettled: invalidate })
   const data = loaded ?? (isPending ? SAMPLE_REQUEST : undefined)
 
   if (isError || !data) return <NotFound what="Key request" back={{ to: '/admin/asic-key-requests', label: 'key requests' }} />
@@ -221,11 +222,30 @@ export function KeyRequestDetails() {
     error: (e) => ({ title: 'Couldn’t requeue it', description: e instanceof Error ? e.message : undefined }),
   }).catch(() => {})
 
+  const runSendLink = () => void sileo.promise(sendLink.mutateAsync(), {
+    loading: { title: 'Emailing the signing link…' },
+    success: (x) => ({ title: 'Signing link emailed', description: `To ${x.to}` }),
+    error: (e) => ({ title: 'Couldn’t email the signing link', description: e instanceof Error ? e.message : undefined }),
+  }).catch(() => {})
+  // For a text or WhatsApp: the client's own link, on the clipboard.
+  const copyLink = () => void sileo.promise(
+    api.admin.asicKeyRequestSignLink(id!).then((x) => navigator.clipboard.writeText(x.url)), {
+      loading: { title: 'Copying the link…' },
+      success: () => ({ title: 'Signing link copied', description: 'Paste it into a text or email to the client.' }),
+      error: (e) => ({ title: 'Couldn’t copy the link', description: e instanceof Error ? e.message : undefined }),
+    }).catch(() => {})
+
   let next: ReactNode
   if (waitingSignature) {
     next = (
-      <NextStep meaning="waiting" title="Nothing to send yet: the client hasn’t signed the declaration." actions={openClient}>
-        ASIC refuses an ASIC key enquiry without the holder’s signed declaration. The key tool sends it, with the declaration attached, once they sign.
+      <NextStep meaning="waiting" title="Nothing to send yet: the client hasn’t signed the declaration."
+        actions={<>
+          <Button size="sm" onClick={runSendLink} disabled={sendLink.isPending}>{sendLink.isPending ? <Loader2 className="animate-spin" /> : <Mail />}{r.signLinkSentAt ? 'Email the link again' : 'Email signing link'}</Button>
+          <Button size="sm" variant="outline" onClick={copyLink}><Copy />Copy link</Button>
+          {openClient}
+        </>}>
+        ASIC refuses an ASIC key enquiry without the holder’s signed declaration. Once they sign, the key tool sends it with the declaration attached.
+        {r.signLinkSentAt ? <> Signing link emailed <When at={r.signLinkSentAt} />{(r.signLinkSends ?? 0) > 1 ? ` (${r.signLinkSends} times)` : ''}.</> : null}
       </NextStep>
     )
   } else switch (r.status) {
@@ -310,7 +330,7 @@ function SignatureCard({ requestId, signature: s }: { requestId: string; signatu
     return (
       <Section title="Signed declaration">
         <p className="text-body text-muted-foreground">
-          Not signed. Clients sign it straight after paying; anyone who paid before the signing page went live hasn’t.
+          Not signed. Clients sign it straight after paying; anyone who paid before the signing page went live can sign from a signing link (above).
         </p>
       </Section>
     )
@@ -338,7 +358,7 @@ function SignatureCard({ requestId, signature: s }: { requestId: string; signatu
           <DetailRow label="Signed" value={<>{s.fullName || '—'}{s.email ? ` · ${s.email}` : ''} · {fmtDateTime(s.signedAt)}</>} />
           {s.businessNames.length > 0 ? <DetailRow label="For" value={s.businessNames.join(', ')} /> : null}
           <DetailRow label="They confirmed" value={<ol className="list-decimal space-y-1 pl-5">{s.declaration.map((p) => <li key={p}>{p}</li>)}</ol>} />
-          <DetailRow label="From" value={`${s.source === 'Ontraport' ? 'Ontraport order form' : 'Renewtron checkout'}${s.ipAddress ? ` · IP ${s.ipAddress}` : ''}`} />
+          <DetailRow label="From" value={`${s.source === 'Ontraport' ? 'Ontraport order form' : s.source === 'Link' ? 'Signing link (emailed)' : 'Renewtron checkout'}${s.ipAddress ? ` · IP ${s.ipAddress}` : ''}`} />
         </dl>
       </CardContent>
     </Card>

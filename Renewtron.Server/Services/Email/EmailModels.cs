@@ -79,7 +79,25 @@ public static class EmailModels
 
     public static string Money(decimal amount) => $"${amount:F2}";
 
-    public static string FormatAbn(string? abn)
+    /// <summary>Values for the "please sign" email about one key request.</summary>
+    public static Dictionary<string, object?> SignRequest(AsicKeyRequest r, string signUrl)
+    {
+        var names = r.AllBusinessNames().ToArray();
+        return new()
+        {
+            ["full_name"] = (r.GivenNames + " " + r.FamilyName).Trim(),
+            ["first_name"] = r.GivenNames.Trim(),
+            ["business_names"] = names,
+            ["first_business_name"] = names.FirstOrDefault() ?? "",
+            ["is_one_name"] = names.Length == 1,
+            ["your_names"] = names.Length == 1 ? "your business name" : "your business names",
+            ["abn"] = FormatAbn(r.Abn),
+            ["sign_url"] = signUrl,
+            ["email"] = r.Email,
+        };
+    }
+
+        public static string FormatAbn(string? abn)
     {
         if (abn is null) return "";
         var clean = abn.Replace(" ", "");

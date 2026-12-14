@@ -78,6 +78,11 @@ public sealed class AsicKeyRequestsModule : ICarterModule
             var submittedCount = CountOf(AsicKeyRequestStatus.Submitted);
             var keyReceivedCount = CountOf(AsicKeyRequestStatus.KeyReceived);
             var failedCount = CountOf(AsicKeyRequestStatus.Failed);
+            // Still to send but the client hasn't signed: they wait for the signature, not for a person.
+            var waitingSignatureCount = await SignatureService.WhereSigned(db.AsicKeyRequests.AsNoTracking(), db, signed: false)
+                .CountAsync(r => r.Status == AsicKeyRequestStatus.Pending || r.Status == AsicKeyRequestStatus.Manual || r.Status == AsicKeyRequestStatus.Failed);
+            var waitingSignatureToSend = await SignatureService.WhereSigned(db.AsicKeyRequests.AsNoTracking(), db, signed: false)
+                .CountAsync(r => r.Status == AsicKeyRequestStatus.Pending || r.Status == AsicKeyRequestStatus.Manual);
 
             var now = DateTime.UtcNow;
             var fourteenDaysAgo = now.Date.AddDays(-13);
@@ -103,6 +108,7 @@ public sealed class AsicKeyRequestsModule : ICarterModule
             return Results.Ok(new
             {
                 totalCount, pendingCount, manualCount, submittedCount, keyReceivedCount, failedCount,
+                waitingSignatureCount, waitingSignatureToSend,
                 filteredCount, page, pageSize,
                 items,
                 facets,
@@ -213,6 +219,36 @@ public sealed class AsicKeyRequestsModule : ICarterModule
             return Results.File(SignedDeclarationPdf.Build(signed), "application/pdf", SignedDeclarationPdf.FileName(signed));
         });
 
+        // ---- signing links: for a client who hasn't signed the declaration ----------------
+        // The link itself, to copy into a text or WhatsApp.
+        group.MapGet("/{id:guid}/sign-link", async (Guid id, ApplicationDbContext db, SignLinks links, HttpRequest http) =>
+            await db.AsicKeyRequests.AnyAsync(r => r.Id == id)
+                ? Results.Ok(new { url = links.Url(id, http) })
+                : Results.NotFound());
+
+        // Emails the client their link ("Please sign for your ASIC key").
+        group.MapPost("/{id:guid}/sign-link/send", async (Guid id, ApplicationDbContext db, SignLinks links, HttpRequest http, ILogger<AsicKeyRequestsModule> logger) =>
+        {
+            var row = await db.AsicKeyRequests.FirstOrDefaultAsync(r => r.Id == id);
+            if (row is null) return Results.NotFound();
+            if (await SignatureService.FindRowForAsync(db, row.OntraportContactId, row.Email) is not null)
+                return Results.Conflict(new { error = "The client has already signed." });
+            try
+            {
+                await links.SendAsync(row, http);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogWarning(ex, "Signing link for key request {Id} not sent", id);
+                return Results.BadRequest(new { error = ex.Message });
+            }
+            return Results.Ok(new { to = row.Email, sentAt = row.SignLinkSentAt });
+        });
+
+        // One email to every client still to sign (not test customers, not anyone emailed in the last few days).
+        group.MapPost("/sign-links/send-all", async (SignLinks links, HttpRequest http, CancellationToken ct) =>
+            Results.Ok(await links.SendToAllWaitingAsync(http, ct)));
+
         group.MapPost("/{id:guid}/requeue", async (Guid id, ApplicationDbContext db, IOptionsMonitor<AsicKeyRequestSettings> settings) =>
         {
             var row = await db.AsicKeyRequests.FirstOrDefaultAsync(r => r.Id == id);
@@ -286,6 +322,8 @@ public sealed class AsicKeyRequestsModule : ICarterModule
             processedAt = r.ProcessedAt,
             submittedAt = r.SubmittedAt,
             keyReceivedAt = r.KeyReceivedAt,
+            signLinkSentAt = r.SignLinkSentAt,
+            signLinkSends = r.SignLinkSends,
             signed, // has the client signed the declaration (null where it wasn't looked up)
         };
     }

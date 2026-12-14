@@ -174,6 +174,7 @@ builder.Services.AddHttpClient<IAsicKeyInboxService, AsicKeyInboxService>(client
 
 // Outbound ASIC key requests: the queue a person works through on ASIC's enquiry form.
 builder.Services.AddScoped<IAsicKeyRequestService, AsicKeyRequestService>();
+builder.Services.AddScoped<SignLinks>();
 builder.Services.AddScoped<SignatureService>();
 
 // Clients: one record per person with all their business names (Admin → Clients).

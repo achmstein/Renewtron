@@ -221,3 +221,70 @@ public class SignedDeclarationPdfTests
         Assert.Contains("couldn't be read", string.Join(" ", doc.GetPage(1).GetWords().Select(w => w.Text)));
     }
 }
+
+/// <summary>The signing link emailed to a client who hasn't signed.</summary>
+public class SignLinkTests
+{
+    private static SignLinks Links(ApplicationDbContext db) => new(
+        new Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider(), db, null!, null!,
+        new SnapshotOf<Renewtron.Settings.WinBackSettings>(new Renewtron.Settings.WinBackSettings()),
+        Microsoft.Extensions.Logging.Abstractions.NullLogger<SignLinks>.Instance);
+
+    private sealed class SnapshotOf<T>(T value) : Microsoft.Extensions.Options.IOptionsSnapshot<T> where T : class
+    {
+        public T Value => value;
+        public T Get(string? name) => value;
+    }
+
+    private static readonly string Png = "data:image/png;base64," + Convert.ToBase64String(
+        new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }.Concat(new byte[200]).ToArray());
+
+    [Fact]
+    public void A_token_names_its_request_and_cant_be_made_up()
+    {
+        using var db = new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        var links = Links(db);
+        var id = Guid.NewGuid();
+        var token = links.Token(id);
+
+        Assert.Equal(id, links.Read(token));
+        Assert.Null(links.Read(token[..^3] + "abc"));
+        Assert.Null(links.Read(id.ToString("N")));
+        Assert.Null(links.Read(null));
+        Assert.StartsWith("https://businessnames.applyforanabn.au/sign?t=", links.Url(id));
+    }
+
+    [Fact]
+    public async Task A_client_who_paid_before_signs_once_through_their_link()
+    {
+        using var db = new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        var request = new AsicKeyRequest
+        {
+            Id = Guid.NewGuid(), OntraportContactId = "77", GivenNames = "Jane", FamilyName = "Citizen", Email = "jane@example.com",
+            Abn = "12345678901", BusinessName = "Citizen Plumbing", OtherBusinessNames = "Citizen Gas", CreatedAt = DateTime.UtcNow.AddMonths(-2),
+        };
+        db.AsicKeyRequests.Add(request);
+        db.SaveChanges();
+        var links = Links(db);
+        var service = new SignatureService(db, SignatureServiceTests.FakeOntraport.Create(null), links);
+        var token = links.Token(request.Id);
+
+        var before = await service.LinkAsync(token);
+        Assert.Equal("open", before.Status);
+        Assert.Equal("Jane", before.FirstName);
+        Assert.Equal(["Citizen Plumbing", "Citizen Gas"], before.Names);
+
+        Assert.Equal(SignOutcome.Signed, await service.SignAsync(new SignInput(null, null, Png, null, null, token)));
+        Assert.Equal(SignOutcome.AlreadySigned, await service.SignAsync(new SignInput(null, null, Png, null, null, token)));
+        Assert.Equal("signed", (await service.LinkAsync(token)).Status);
+
+        var row = Assert.Single(db.SignedDeclarations);
+        Assert.Equal("Link", row.Source);
+        Assert.Equal("Jane Citizen", row.FullName);
+        Assert.Equal("Citizen Plumbing\nCitizen Gas", row.BusinessNames);
+        Assert.Single(SignatureService.WhereSigned(db.AsicKeyRequests, db));
+
+        Assert.Equal(SignOutcome.Closed, await service.SignAsync(new SignInput(null, null, Png, null, null, "not-a-token")));
+        Assert.Equal("invalid", (await service.LinkAsync("not-a-token")).Status);
+    }
+}

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ClipboardCheck, Copy, ExternalLink, RotateCw, X } from 'lucide-react'
+import { ClipboardCheck, Copy, ExternalLink, Mail, RotateCw, X } from 'lucide-react'
 import { sileo } from 'sileo'
 import { api, type AsicKeyRequestDto } from '../api/client'
 import { ClientLink, Pagination, usePageParam, useDebouncedValue } from './_components'
@@ -61,7 +61,7 @@ const SKELETON_ROWS = sampleRows<Row>(8, (i) => {
     keyReceivedAt: i % 4 === 2 ? sample.daysAgo(i) : null,
   }
 })
-const SKELETON_COUNTS = { totalCount: 2140, pendingCount: 6, manualCount: 0, submittedCount: 38, keyReceivedCount: 2050, failedCount: 0 }
+const SKELETON_COUNTS = { totalCount: 2140, pendingCount: 6, manualCount: 0, submittedCount: 38, keyReceivedCount: 2050, failedCount: 0, waitingSignatureCount: 0, waitingSignatureToSend: 0 }
 const SKELETON_STATS: Stats = {
   lastRunAt: null, lastRunState: null, lastRunError: null, nextRunAt: null, runCron: null,
   today: 12, yesterday: 18, deltaPct: null,
@@ -222,7 +222,10 @@ export default function AsicKeyRequests() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   ], [requeueMutation.isPending])
 
-  const toDo = pendingCount + manualCount
+  // Requests whose client hasn't signed can't be sent: they're counted apart.
+  const waitingSignature = counts?.waitingSignatureCount ?? 0
+  const toDo = Math.max(0, pendingCount + manualCount - (counts?.waitingSignatureToSend ?? 0))
+  const [askAll, setAskAll] = useState(false)
 
   return (
     <div className={pageClass()}>
@@ -247,6 +250,14 @@ export default function AsicKeyRequests() {
           value={toDo.toLocaleString()}
           sub={manualCount > 0 ? `${manualCount} being sent now` : toDo > 0 ? 'Fill in ASIC’s form' : 'All clear'}
           dot={toDo > 0 ? 'action' : null}
+        />
+        <Stat
+          label="Waiting for signature"
+          value={waitingSignature.toLocaleString()}
+          sub={waitingSignature > 0
+            ? <button type="button" className="font-medium text-primary underline-offset-4 hover:underline" onClick={() => setAskAll(true)}>Email them a signing link</button>
+            : 'Everyone has signed'}
+          dot={waitingSignature > 0 ? 'waiting' : null}
         />
         <Stat label="Waiting for ASIC" value={submittedCount.toLocaleString()} sub="Matched when the key email lands" />
         <Stat
@@ -297,6 +308,7 @@ export default function AsicKeyRequests() {
         ) : null}
       </div>
 
+      <AskAllDialog open={askAll} count={waitingSignature} onClose={() => setAskAll(false)} />
       <DetailDialog row={detail} onClose={() => setDetail(null)} />
       <RecordDialog row={record} onClose={() => setRecord(null)} onDone={() => void invalidate()} />
     </div>
@@ -309,6 +321,43 @@ function defaultStats(): Stats {
     lastRunAt: null, lastRunState: null, lastRunError: null, nextRunAt: null, runCron: null,
     today: 0, yesterday: 0, deltaPct: null, daily14d: [],
   }
+}
+
+/** Emails every client who still has to sign their own signing link (once every few days at most). */
+function AskAllDialog({ open, count, onClose }: { open: boolean; count: number; onClose: () => void }) {
+  const queryClient = useQueryClient()
+  const mutation = useMutation({ mutationFn: () => api.admin.sendSignLinksToAllWaiting() })
+  const send = () => void sileo.promise(mutation.mutateAsync(), {
+    loading: { title: 'Emailing signing links…' },
+    success: (r) => {
+      onClose()
+      void queryClient.invalidateQueries({ queryKey: ['admin-asic-key-requests'] })
+      const extra = [
+        r.alreadyAsked ? `${r.alreadyAsked} already emailed in the last 3 days` : '',
+        r.noEmail ? `${r.noEmail} with no email address` : '',
+        r.failed ? `${r.failed} didn’t send (see Emails)` : '',
+      ].filter(Boolean).join(' · ')
+      return { title: `Signing link emailed to ${r.sent} client${r.sent === 1 ? '' : 's'}`, description: extra || undefined }
+    },
+    error: (e) => ({ title: 'Couldn’t send the signing links', description: e instanceof Error ? e.message : undefined }),
+  }).catch(() => {})
+  return (
+    <Dialog open={open} onOpenChange={(o) => { if (!o) onClose() }}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Email a signing link to everyone waiting?</DialogTitle>
+          <DialogDescription>
+            {count.toLocaleString()} key request{count === 1 ? '' : 's'} can’t go to ASIC until the client signs the declaration.
+            Each client gets one email (“Please sign for your ASIC key”) with their own link. Anyone emailed in the last 3 days is skipped.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose} disabled={mutation.isPending}>Cancel</Button>
+          <Button onClick={send} disabled={mutation.isPending}><Mail />Email signing links</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
 }
 
 /** A request still to send whose client hasn't signed reads as waiting for the signature. */

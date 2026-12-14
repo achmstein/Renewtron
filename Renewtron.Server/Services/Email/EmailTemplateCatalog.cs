@@ -37,6 +37,7 @@ public static class EmailTemplateCatalog
     public const string RegistrationReceived = "registration received";
     public const string RegistrationLodged = "registration lodged";
     public const string RegistrationRefused = "registration refused";
+    public const string SignRequest = "sign request";
 
     /// <summary>The shared layout every email goes inside. Not a template of its own; see <see cref="EmailLayout"/>.</summary>
     public const string Layout = "layout";
@@ -289,6 +290,33 @@ public static class EmailTemplateCatalog
             <p>We tried to lodge your application to register <strong>{{ business_name }}</strong> (ABN {{ abn }}), but ASIC wouldn't accept it:</p>
             <div class="callout callout-note"><p>{{ reason }}</p></div>
             <p>Nothing was lodged with ASIC. We'll refund your payment of <strong>{{ amount_paid }}</strong> in full. If you'd like to try a different name, reply to this email and we'll help.</p>
+            """),
+
+        new(SignRequest, "Please sign for your ASIC key",
+            "Sent from a key request (or to everyone waiting) when the client hasn't signed the declaration ASIC needs before it will send their ASIC key.",
+            "keyRequest",
+            [
+                FullName,
+                new("first_name", "First name", "Their given name(s).", TemplateVariableKind.Text, "Jane"),
+                new("business_names", "Business names", "Every name we're asking ASIC about. Use inside \"Repeat for each\".", TemplateVariableKind.List, new[] { "Citizen Plumbing", "Citizen Gas Fitting" }),
+                new("first_business_name", "First business name", "The first (often only) name.", TemplateVariableKind.Text, "Citizen Plumbing"),
+                new("is_one_name", "One name", "Yes when there's a single name.", TemplateVariableKind.Flag, false),
+                new("your_names", "\"your business name(s)\"", "\"your business name\" or \"your business names\".", TemplateVariableKind.Text, "your business names"),
+                Abn,
+                new("sign_url", "Signing link", "Their own link to the signing page.", TemplateVariableKind.Text, "https://businessnames.applyforanabn.au/sign?t=abc"),
+                Email,
+            ],
+            "Please sign so we can get the ASIC key for {% if is_one_name %}{{ first_business_name }}{% else %}your business names{% endif %}",
+            "One signature needed",
+            """
+            <p>Hi {{ first_name }},</p>
+            <p>To get the ASIC key for {{ your_names }}, ASIC needs a declaration signed by you as the business name holder:</p>
+            {% for name in business_names %}
+            <p><strong>{{ name }}</strong></p>
+            {% endfor %}
+            <p>It takes less than a minute: open the link, read the two points and sign with your finger or mouse.</p>
+            <div class="button-row"><a class="button" href="{{ sign_url }}">Sign the declaration</a></div>
+            <p>As soon as you've signed, we send your request to ASIC, and ASIC emails your ASIC key.</p>
             """),
     ];
 

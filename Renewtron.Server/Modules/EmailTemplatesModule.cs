@@ -168,6 +168,15 @@ public sealed class EmailTemplatesModule : ICarterModule
                     .Select(r => new { id = r.Id, title = r.BusinessName, detail = r.Email, at = r.CreatedAt })
                     .ToListAsync());
             }
+            if (Source(key) == "keyRequest")
+            {
+                var reqs = db.AsicKeyRequests.AsNoTracking().Where(r => !r.IsTest);
+                if (!string.IsNullOrEmpty(term))
+                    reqs = reqs.Where(r => r.Email.ToLower().Contains(term) || r.BusinessName.ToLower().Contains(term) || r.Abn.Contains(term));
+                return Results.Ok(await reqs.OrderByDescending(r => r.CreatedAt).Take(20)
+                    .Select(r => new { id = r.Id, title = r.BusinessName, detail = r.Email, at = r.CreatedAt })
+                    .ToListAsync());
+            }
             if (Source(key) == "renewal")
             {
                 var q = db.RenewalRequests.AsNoTracking().Where(r => !r.IsTest && r.Email != null);
@@ -265,6 +274,12 @@ public sealed class EmailTemplatesModule : ICarterModule
         {
             var reg = await db.BusinessNameRegistrations.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id);
             return reg is null ? null : EmailModels.Registration(reg, reg.Error, reg.LodgedAt ?? reg.CreatedAt);
+        }
+        if (d.PreviewSource == "keyRequest")
+        {
+            var request = await db.AsicKeyRequests.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id);
+            // The preview shows where their link goes; the real one is made when it's sent.
+            return request is null ? null : EmailModels.SignRequest(request, "https://businessnames.applyforanabn.au/sign?t=(their own link)");
         }
         if (d.PreviewSource == "renewal")
         {

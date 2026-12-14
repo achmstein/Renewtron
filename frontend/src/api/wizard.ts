@@ -75,7 +75,10 @@ export const wizardApi = {
   welcome: (contactId: string) =>
     apiFetch<WelcomeResponse>('/api/welcome', { method: 'POST', body: JSON.stringify({ contactId }) }),
   signDeclaration: () => apiFetch<{ points: string[] }>('/api/sign/declaration'),
-  sign: (input: { leadId?: string; contactId?: string; signature: string }) =>
+  /** A signing link emailed to a client who hasn't signed: their first name and names, and whether it's still to sign. */
+  signLink: (token: string) =>
+    apiFetch<{ status: 'open' | 'signed' | 'invalid'; firstName: string; names: string[] }>(`/api/sign/link?t=${encodeURIComponent(token)}`),
+  sign: (input: { leadId?: string; contactId?: string; token?: string; signature: string }) =>
     apiFetch<SignResponse>('/api/sign', { method: 'POST', body: JSON.stringify(input) }),
   /** Starts ASIC's search for this ABN early; the answer is reused by the check step. */
   prefetchSearch: (abn: string) => apiFetch<void>('/api/search/prefetch', { method: 'POST', body: JSON.stringify({ abn }) }),
