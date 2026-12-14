@@ -119,7 +119,7 @@ export default function BpayPayments() {
               onCheckedChange={() => toggle(b.id)}
             />
             <div className="min-w-0">
-              <Link to={`/admin/renewals/${b.id}`} className="block truncate text-sm font-medium hover:text-link hover:underline">{b.businessName}</Link>
+              <Link to={`/admin/asic-runs/${b.id}`} className="block truncate text-sm font-medium hover:text-link hover:underline">{b.businessName}</Link>
               <div className="truncate text-caption text-muted-foreground">
                 <span className="font-mono tabular-nums">{b.abn}</span> · {b.renewalYears} {b.renewalYears === 1 ? 'year' : 'years'}
               </div>

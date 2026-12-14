@@ -83,7 +83,7 @@ function Body({ data, charts, chartsLoading }: { data: DashboardResponse; charts
           <Stat label="Paid this month" value={fmtMoney0(h.paidThisMonth)}
             sub={sameTime == null ? 'Nothing last month to compare' : `${sameTime >= 0 ? 'Up' : 'Down'} ${Math.abs(sameTime)}% on last month at this point`} />
           <Stat label="Waiting on a person" value={fmtMoney0(h.waitingAmount)} dot={h.waitingCount > 0 ? 'action' : null}
-            sub={h.waitingCount === 0 ? 'Nothing waiting' : `${h.waitingCount.toLocaleString()} paid renewals`} to="/admin/renewal-orders?view=to-fix" />
+            sub={h.waitingCount === 0 ? 'Nothing waiting' : `${h.waitingCount.toLocaleString()} paid renewals`} to="/admin/renewals?view=to-fix" />
           <Stat label="Average basket" value={fmtMoney0(stats.avgBasket)} sub={`${stats.renewalsCompleted.toLocaleString()} renewals so far`} />
         </StatStrip>
       </Skeletonizer>
@@ -135,14 +135,14 @@ function Recoverable({ stats }: { stats: DashboardResponse['stats'] }) {
           value={fmtMoney0(stats.failedRenewalValue)}
           sub={count(stats.failedRenewalCount)}
           dot={stats.failedRenewalCount > 0 ? 'action' : null}
-          to="/admin/renewal-orders?view=to-fix"
+          to="/admin/renewals?view=to-fix"
           hint="Renewals that broke before completion; each is a paying client waiting on a retry"
         />
         <Stat
           label="Past clients due soon"
           value={`~${fmtMoney0(stats.pastCustomersDueSoonValue)}`}
           sub={count(stats.pastCustomersDueSoonCount)}
-          to="/admin/renewals"
+          to="/admin/asic-runs"
           hint="1-year renewals from 11–13 months ago, due again in the next 60 days"
         />
       </StatStrip>
@@ -257,7 +257,7 @@ function HealthCard({ health }: { health: NonNullable<DashboardResponse['health'
             value={String(health.stuckCount)}
             sub={health.stuckCount > 0 ? 'need review' : 'renewals'}
             dot={health.stuckCount > 0 ? 'waiting' : null}
-            to={health.stuckCount > 0 ? '/admin/renewals' : undefined}
+            to={health.stuckCount > 0 ? '/admin/asic-runs' : undefined}
           />
           <Stat
             label="Outbox"

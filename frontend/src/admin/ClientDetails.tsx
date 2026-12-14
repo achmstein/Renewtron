@@ -233,7 +233,7 @@ function Timeline({ client }: { client: ClientDetail }) {
   const events = useMemo(() => {
     const all: Array<{ key: string; kind: TimelineKind; at: string; to?: string; title: string; sub: string; status: string }> = [
       ...client.renewals.map((r) => ({
-        key: `r${r.id}`, kind: 'renewal' as const, at: r.initiatedAt, to: `/admin/renewals/${r.id}`, title: `Renewal: ${r.businessName}`,
+        key: `r${r.id}`, kind: 'renewal' as const, at: r.initiatedAt, to: `/admin/asic-runs/${r.id}`, title: `Renewal: ${r.businessName}`,
         sub: `${r.renewalYears} yr · ${fmtMoney2(r.amount)} · ${r.source}`, status: r.status,
       })),
       ...client.sales.map((s) => ({
@@ -441,11 +441,11 @@ function NameStory({ client, name: n, busy, onStatus }: {
   }
   if (renewal) {
     const st = statusOf('renewal', renewal.status)
-    steps.push({ label: `Renewal: ${st.label.toLowerCase()}`, meaning: st.meaning, at: renewal.completedAt ?? renewal.initiatedAt, to: `/admin/renewals/${renewal.id}` })
+    steps.push({ label: `Renewal: ${st.label.toLowerCase()}`, meaning: st.meaning, at: renewal.completedAt ?? renewal.initiatedAt, to: `/admin/asic-runs/${renewal.id}` })
     // ASIC took the renewal by BPAY: the bill is ours to pay at the bank.
     if (renewal.bpayReference) {
       steps.push(renewal.bpayPaidAt
-        ? { label: 'BPAY bill paid', meaning: 'done', at: renewal.bpayPaidAt, to: `/admin/renewals/${renewal.id}` }
+        ? { label: 'BPAY bill paid', meaning: 'done', at: renewal.bpayPaidAt, to: `/admin/asic-runs/${renewal.id}` }
         : { label: 'BPAY bill', meaning: 'action', note: 'to pay', to: '/admin/bpay' })
     }
   } else if (sale) {

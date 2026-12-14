@@ -498,7 +498,7 @@ function SkippedDialog({ skipped, onClose }: { skipped: Skipped | null; onClose:
           <ul className="max-h-80 space-y-2 overflow-y-auto text-sm">
             {skipped?.map((s) => (
               <li key={s.id}>
-                <a href={`/admin/renewal-orders/${s.id}`} target="_blank" rel="noreferrer" className="font-medium hover:underline">{s.businessName}</a>
+                <a href={`/admin/renewals/${s.id}`} target="_blank" rel="noreferrer" className="font-medium hover:underline">{s.businessName}</a>
                 <div className="text-caption text-muted-foreground">{s.why}</div>
               </li>
             ))}

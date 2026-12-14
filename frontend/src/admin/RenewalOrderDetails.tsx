@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams, Navigate } from 'react-router-dom'
 import { ChevronRight } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { api, type RenewalOrderAttempt, type RenewalOrderDecision, type RenewalOrderRow } from '../api/client'
@@ -57,18 +57,22 @@ export default function RenewalOrderDetails() {
   // ?run=… opens that ASIC run in place: links to a run land here.
   const [searchParams] = useSearchParams()
   const openRun = searchParams.get('run')
-  const { data: loaded, isPending, isError } = useQuery({
+  const { data: loaded, isPending, isError, error } = useQuery({
     queryKey: ['admin-renewal-order', id],
     queryFn: () => api.admin.renewalOrder(id!),
     enabled: !!id,
     refetchInterval: (q) => (q.state.data?.order.stage === 'Renewing' ? 5000 : false),
   })
   const data = loaded ?? (isPending ? SAMPLE_ORDER : undefined)
+  // Not a renewal: before Dec 2026 this address was an ASIC run's, so an old link goes on there.
+  if (isError && error instanceof Error && error.message === 'Request failed: 404') {
+    return <Navigate to={`/admin/asic-runs/${id}`} replace />
+  }
   if (isError || !data) {
     return (
       <div className={pageClass('py-12 text-center')}>
         <h3 className="text-heading">Renewal not found</h3>
-        <Button asChild variant="ghost" size="sm" className="mt-4"><Link to="/admin/renewal-orders">Back to renewals</Link></Button>
+        <Button asChild variant="ghost" size="sm" className="mt-4"><Link to="/admin/renewals">Back to renewals</Link></Button>
       </div>
     )
   }
@@ -89,7 +93,7 @@ export default function RenewalOrderDetails() {
     <div className={pageClass()}>
       <QueueNav id={id} to={orderPage} />
       <RecordCrumbs client={data.client} businessName={o.businessName}
-        list={{ to: '/admin/renewal-orders', label: 'Renewals' }} here={`Paid ${new Date(o.paidAt).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' })}`} />
+        list={{ to: '/admin/renewals', label: 'Renewals' }} here={`Paid ${new Date(o.paidAt).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' })}`} />
 
       <RecordHeader
         title={headline(o, who)}
@@ -132,7 +136,7 @@ export default function RenewalOrderDetails() {
   )
 }
 
-const orderPage = (id: string) => `/admin/renewal-orders/${id}`
+const orderPage = (id: string) => `/admin/renewals/${id}`
 
 const SOURCE_BUTTON: Record<RenewalOrderRow['source'], string> = {
   Ontraport: 'Open sale',

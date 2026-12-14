@@ -234,7 +234,7 @@ function MarkedDone({ items, undo }: { items: TodayItem[]; undo: (key: string) =
 
 /** One way into the full list behind a group; paying bills is the one group action worth a primary button. */
 function GroupAction({ group }: { group: TodayGroup }) {
-  const to = { retry: '/admin/renewal-orders?view=to-fix', check: '/admin/renewal-orders?view=to-fix', refund: '/admin/renewal-orders?view=decide', bpay: '/admin/bpay', keys: '/admin/asic-key-requests', decide: '/admin/clients/duplicates' }[group.key]
+  const to = { retry: '/admin/renewals?view=to-fix', check: '/admin/renewals?view=to-fix', refund: '/admin/renewals?view=decide', bpay: '/admin/bpay', keys: '/admin/asic-key-requests', decide: '/admin/clients/duplicates' }[group.key]
   if (group.key === 'bpay') return <LinkButton to={to} primary>Pay bills</LinkButton>
   return <Button asChild size="sm" variant="ghost" className="text-muted-foreground"><Link to={to}>View all</Link></Button>
 }

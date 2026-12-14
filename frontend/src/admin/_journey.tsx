@@ -15,8 +15,8 @@ import { cn } from '@/lib/utils'
 const RECORD_PAGE: Record<JourneyRecord, (id: string) => string> = {
   lead: (id) => `/admin/leads/${id}`,
   search: (id) => `/admin/searches/${id}`,
-  run: (id) => `/admin/renewals/${id}`,
-  order: (id) => `/admin/renewal-orders/${id}`,
+  run: (id) => `/admin/asic-runs/${id}`,
+  order: (id) => `/admin/renewals/${id}`,
   sale: (id) => `/admin/ontraport-sales/${id}`,
   email: (id) => `/admin/emails/${id}`,
 }

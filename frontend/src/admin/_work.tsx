@@ -76,7 +76,7 @@ const RENEWAL_REASONS: Record<string, { what: string; next: string }> = {
 /** A paid renewal that stopped for a person: the client, the name, and why, in a few words. */
 function OrderRow({ item }: { item: TodayItem }) {
   const status = orderStatus('NeedsPerson', item.reason)
-  const to = `/admin/renewal-orders/${item.id}`
+  const to = `/admin/renewals/${item.id}`
   return (
     <SentenceRow
       doneKey={workKey(item)}
@@ -96,11 +96,11 @@ function RenewalRow({ item }: { item: TodayItem }) {
     <SentenceRow
       doneKey={workKey(item)}
       meaning="action"
-      to={`/admin/renewals/${item.id}`}
+      to={`/admin/asic-runs/${item.id}`}
       hint={reason.next}
       what={<span><Who item={item} />: <Name>{item.businessName}</Name> renewal {reason.what}</span>}
       why={<Facts item={item} first={<When at={item.at} />} />}
-      actions={item.canRetry ? <RetryRenewal id={item.id} /> : <LinkButton to={`/admin/renewals/${item.id}`}>Open</LinkButton>}
+      actions={item.canRetry ? <RetryRenewal id={item.id} /> : <LinkButton to={`/admin/asic-runs/${item.id}`}>Open</LinkButton>}
     />
   )
 }
@@ -129,7 +129,7 @@ function BpayRow({ item }: { item: TodayItem }) {
     <SentenceRow
       doneKey={workKey(item)}
       meaning={status.meaning}
-      to={`/admin/renewals/${item.id}`}
+      to={`/admin/asic-runs/${item.id}`}
       hint={item.reason === 'TO_PAY' ? 'ASIC holds the renewal until it’s paid.' : item.detail ?? undefined}
       what={<span>
         BPAY bill for <Name>{item.businessName}</Name>{item.reason === 'TO_PAY' ? '' : `: ${status.label.toLowerCase()}`}

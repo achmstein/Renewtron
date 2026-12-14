@@ -14,7 +14,7 @@ import { cn } from '@/lib/utils'
 /*
  * The shared shape of a record page (renewal, lead, search, sale, key):
  *
- *   <RecordCrumbs client={…} businessName="OKAFOR PLUMBING" list={{ to: '/admin/renewals', label: 'Renewals' }} here="Renewal of 3 Nov" />
+ *   <RecordCrumbs client={…} businessName="OKAFOR PLUMBING" list={{ to: '/admin/asic-runs', label: 'Renewals' }} here="Renewal of 3 Nov" />
  *   <RecordHeader title="Renewal failed: card declined" sub="OKAFOR PLUMBING · $299" status={entry}>
  *     <NextStep meaning="action" title="Retry the renewal" actions={…} />
  *     <StoryStrip steps={…} />

@@ -12,7 +12,7 @@ import { fmtDateTime } from './_utils'
  * on the right. The stripe on the left is the status meaning (red needs action, amber waiting...).
  *
  *   <Queue title="Paid, not renewed yet" count={5} total="$1,495" action={<Button>Open all</Button>}>
- *     <SentenceRow meaning="action" to={`/admin/renewals/${id}`}
+ *     <SentenceRow meaning="action" to={`/admin/asic-runs/${id}`}
  *       what={<><ClientName id={c.id} name={c.name} />: card declined renewing OKAFOR PLUMBING</>}
  *       why={<><When at={failedAt} /> · $299 · due <DueIn at={dueAt} /></>}
  *       actions={<Button size="sm">Retry</Button>} />

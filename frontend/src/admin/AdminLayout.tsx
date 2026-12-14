@@ -52,7 +52,7 @@ const navSections: NavSection[] = [
     kicker: 'Work',
     items: [
       { to: '/admin', label: 'Today', icon: Icon.Today, badge: 'today' },
-      { to: '/admin/renewal-orders?view=to-fix', label: 'Renewals to fix', icon: Icon.Wrench, badge: 'renewalsToFix' },
+      { to: '/admin/renewals?view=to-fix', label: 'Renewals to fix', icon: Icon.Wrench, badge: 'renewalsToFix' },
       { to: '/admin/bpay', label: 'BPAY to pay', icon: Icon.Bank, badge: 'bpayToPay' },
       { to: '/admin/registrations', label: 'New names', icon: Icon.NewName, badge: 'registrations' },
       { to: '/admin/asic-key-requests', label: 'Key requests', icon: Icon.Inbox, badge: 'asicKeyRequests' },
@@ -85,8 +85,8 @@ const navSections: NavSection[] = [
     items: [
       // Renewals: one row per paid name. ASIC runs: every try at ASIC across them, the latest first.
       // A lead's lookup is on the lead's page, and other lookups under Leads.
-      { to: '/admin/renewal-orders', label: 'Renewals', icon: Icon.Refresh },
-      { to: '/admin/renewals', label: 'ASIC runs', icon: Icon.Activity },
+      { to: '/admin/renewals', label: 'Renewals', icon: Icon.Refresh },
+      { to: '/admin/asic-runs', label: 'ASIC runs', icon: Icon.Activity },
       { to: '/admin/leads', label: 'Leads', icon: Icon.Users },
       { to: '/admin/ontraport-sales', label: 'Ontraport sales', icon: Icon.Cart },
       { to: '/admin/asic-keys', label: 'Key letters', icon: Icon.Key },

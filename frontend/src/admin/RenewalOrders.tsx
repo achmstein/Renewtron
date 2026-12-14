@@ -70,7 +70,7 @@ const COLUMNS: DataTableColumn<RenewalOrderRow>[] = [
         const o = row.original
         return (
           <div>
-            <Link to={`/admin/renewal-orders/${o.id}`} className="block truncate font-medium hover:underline">{o.businessName}</Link>
+            <Link to={`/admin/renewals/${o.id}`} className="block truncate font-medium hover:underline">{o.businessName}</Link>
             <div className="hidden truncate text-caption text-muted-foreground sm:block">
               <span className="font-mono tabular-nums">{o.abn}</span>
               {' · '}
@@ -161,7 +161,7 @@ export default function RenewalOrders() {
 
   const items = useMemo(() => realData?.items ?? [], [realData])
   // A renewal opened from here offers the previous and next ones on this page of the list.
-  const listUrl = `/admin/renewal-orders${searchParams.toString() ? `?${searchParams}` : ''}`
+  const listUrl = `/admin/renewals${searchParams.toString() ? `?${searchParams}` : ''}`
   const tabLabel = VIEWS.find((v) => v.value === view)?.label ?? 'Renewals'
   useEffect(() => {
     if (items.length > 0) rememberQueue({ label: view === 'all' ? 'Renewals' : tabLabel, list: listUrl, ids: items.map((o) => o.id) })
@@ -218,7 +218,7 @@ export default function RenewalOrders() {
             data={items}
             loading={isPending || (isFetching && isPlaceholderData)}
             skeleton={SKELETON.items}
-            onRowClick={(row) => navigate(`/admin/renewal-orders/${row.original.id}`)}
+            onRowClick={(row) => navigate(`/admin/renewals/${row.original.id}`)}
             empty={empty}
           />
           {realData && realData.total > PAGE_SIZE ? (
@@ -251,7 +251,7 @@ export function OrderSentence({ o, withActions }: { o: RenewalOrderRow; withActi
   return (
     <SentenceRow
       meaning={status.meaning}
-      to={`/admin/renewal-orders/${o.id}`}
+      to={`/admin/renewals/${o.id}`}
       hint={status.hint}
       what={<span><ClientName id={o.clientId} name={o.clientName || o.payerName} /> paid for <span className="font-medium">{o.businessName}</span>: {inSentence(status.label)}</span>}
       why={<>paid {o.source === 'Ontraport' ? 'in Ontraport' : o.source === 'Wizard' ? 'direct' : 'by hand'} <When at={o.paidAt} /> · {fmtMoney2(o.amountPaid)} · {o.years} year{o.years === 1 ? '' : 's'}{o.dueDate ? <> · due <DueIn at={o.dueDate} /></> : ' · no due date'}</>}

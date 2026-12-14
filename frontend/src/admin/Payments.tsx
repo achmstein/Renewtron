@@ -148,7 +148,7 @@ export default function Payments() {
       cell: ({ row }) => {
         const p = row.original
         return p.renewals.length > 0 ? (
-          <Link to={`/admin/renewals/${p.renewals[0].id}`} className="whitespace-nowrap text-sm font-medium text-link hover:underline">
+          <Link to={`/admin/asic-runs/${p.renewals[0].id}`} className="whitespace-nowrap text-sm font-medium text-link hover:underline">
             {p.renewals.length > 1 ? `${p.renewals.length} renewals →` : 'Renewal →'}
           </Link>
         ) : null

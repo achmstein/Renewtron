@@ -95,7 +95,7 @@ export default function LeadDetails() {
           </span>
           <div className="flex flex-wrap gap-2">
             {paid.map((r) => (
-              <Button key={r.orderId} asChild size="sm"><Link to={`/admin/renewal-orders/${r.orderId}`}>{paid.length === 1 ? 'Open the paid renewal' : `Open ${r.businessName ?? 'renewal'}`}</Link></Button>
+              <Button key={r.orderId} asChild size="sm"><Link to={`/admin/renewals/${r.orderId}`}>{paid.length === 1 ? 'Open the paid renewal' : `Open ${r.businessName ?? 'renewal'}`}</Link></Button>
             ))}
           </div>
         </div>
@@ -136,7 +136,7 @@ export default function LeadDetails() {
                   <div className="truncate text-sm font-medium">{n.businessName}</div>
                   <div className="text-caption text-muted-foreground">{r ? <>Paid <When at={r.initiatedAt} /> · {fmtMoney2(r.amount)}</> : n.isAvailable ? 'Offered for renewal; not paid' : 'ASIC wouldn’t renew it then'}</div>
                 </div>
-                {r ? <Link to={r.orderId ? `/admin/renewal-orders/${r.orderId}` : `/admin/renewals/${r.id}`} className="shrink-0"><Status entry={renewalStatus(r)} /></Link> : null}
+                {r ? <Link to={r.orderId ? `/admin/renewals/${r.orderId}` : `/admin/asic-runs/${r.id}`} className="shrink-0"><Status entry={renewalStatus(r)} /></Link> : null}
               </div>
             )
           })}
@@ -205,7 +205,7 @@ function nextStep(d: Detail, latest: Renewal | undefined): ReactNode {
   const openClient = d.client ? <Button asChild size="sm" variant="outline"><Link to={`/admin/clients/${d.client.id}`}>Open client</Link></Button> : null
   if (latest && latest.status !== 'Completed') {
     const s = renewalStatus(latest)
-    const to = latest.orderId ? `/admin/renewal-orders/${latest.orderId}` : `/admin/renewals/${latest.id}`
+    const to = latest.orderId ? `/admin/renewals/${latest.orderId}` : `/admin/asic-runs/${latest.id}`
     return (
       <NextStep meaning={s.meaning} title={s.meaning === 'action' ? 'The renewal needs a person.' : 'Nothing to do here; follow the renewal.'}
         actions={<Button asChild size="sm"><Link to={to}>Open renewal</Link></Button>}>

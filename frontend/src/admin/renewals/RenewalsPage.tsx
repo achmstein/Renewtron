@@ -123,7 +123,7 @@ export default function Renewals() {
         const r = row.original
         return (
           <div>
-            <Link to={`/admin/renewals/${r.id}`} className="block truncate font-medium hover:underline">{r.businessName}</Link>
+            <Link to={`/admin/asic-runs/${r.id}`} className="block truncate font-medium hover:underline">{r.businessName}</Link>
             <div className="hidden truncate text-caption text-muted-foreground sm:block">
               <span className="font-mono tabular-nums">{r.abn}</span>
               {' · '}

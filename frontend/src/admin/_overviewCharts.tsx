@@ -155,7 +155,7 @@ export function OutcomeChart({ weeks, waitingAmount, waitingCount }: { weeks: Ov
   const label = (r: { week: string }) => `Paid week of ${shortDay(r.week)}`
   return (
     <ChartCard title="What became of each week’s money" series={OUTCOMES} rows={weeks} rowLabel={label} money
-      link={waitingCount > 0 ? { to: '/admin/renewal-orders?view=to-fix', label: 'Open the ones that need a person →' } : undefined}
+      link={waitingCount > 0 ? { to: '/admin/renewals?view=to-fix', label: 'Open the ones that need a person →' } : undefined}
       takeaway={waitingCount === 0
         ? <>Every renewal paid for is renewed, on its way, or closed.</>
         : <>{fmtMoney0(waitingAmount)} paid by {waitingCount.toLocaleString()} clients is waiting on a person{oldest && inRange > 0 ? <>; the oldest in this view was paid the week of {shortDay(oldest.week)}</> : null}.</>}>

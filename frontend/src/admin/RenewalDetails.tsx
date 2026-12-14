@@ -117,13 +117,13 @@ export default function RenewalDetails() {
     return (
       <div className={pageClass('py-12 text-center')}>
         <h3 className="text-heading">Renewal not found</h3>
-        <Button asChild variant="ghost" size="sm" className="mt-4"><Link to="/admin/renewals">Back to ASIC runs</Link></Button>
+        <Button asChild variant="ghost" size="sm" className="mt-4"><Link to="/admin/asic-runs">Back to ASIC runs</Link></Button>
       </div>
     )
   }
 
   // A run is one try at ASIC for a paid renewal: it's shown, open, on the renewal's own page.
-  if (loaded?.order) return <Navigate to={`/admin/renewal-orders/${loaded.order.id}?run=${loaded.id}`} replace />
+  if (loaded?.order) return <Navigate to={`/admin/renewals/${loaded.order.id}?run=${loaded.id}`} replace />
 
   const status = statusFor(data)
   const retryButton = (
@@ -151,8 +151,8 @@ export default function RenewalDetails() {
         client={data.client}
         businessName={data.businessName}
         list={data.order
-          ? { to: `/admin/renewal-orders/${data.order.id}`, label: `Paid ${new Date(data.order.paidAt).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' })}` }
-          : { to: '/admin/renewals', label: 'ASIC runs' }}
+          ? { to: `/admin/renewals/${data.order.id}`, label: `Paid ${new Date(data.order.paidAt).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' })}` }
+          : { to: '/admin/asic-runs', label: 'ASIC runs' }}
         here={`ASIC run of ${new Date(data.initiatedAt).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' })}`}
       />
 
@@ -266,7 +266,7 @@ function nextStep(d: Detail, retryButton: ReactNode, markBpay: (paid: boolean) =
   if (d.stuck) {
     return (
       <NextStep meaning="action" title={`Last activity ${agoWords(d.lastAttemptAt ?? d.initiatedAt)}.`}
-        actions={<Button asChild size="sm" variant="outline"><Link to="/admin/renewals">Repair on ASIC runs</Link></Button>}>
+        actions={<Button asChild size="sm" variant="outline"><Link to="/admin/asic-runs">Repair on ASIC runs</Link></Button>}>
         <span title="The reconcile sweep re-queues stale renewals. If it stays stuck, look the name up at ASIC before running it again: it may have lodged.">Check ASIC before running it again: it may have lodged.</span>
       </NextStep>
     )

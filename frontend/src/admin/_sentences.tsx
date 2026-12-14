@@ -54,7 +54,7 @@ export function RenewalSentence({ r, actions }: {
   return (
     <SentenceRow
       meaning={bpayDue ? 'action' : s.meaning}
-      to={`/admin/renewals/${r.id}`}
+      to={`/admin/asic-runs/${r.id}`}
       what={what}
       why={<><When at={r.completedAt ?? r.lastAttemptAt ?? r.initiatedAt} />{(r.attemptCount ?? 0) > 1 ? ` (try ${r.attemptCount})` : ''} · {fmtMoney2(r.amount)} · {r.source === 'Renewtron' ? 'direct' : r.source === 'BulkUpload' ? 'bulk upload' : r.source}{extra}</>}
       actions={actions}

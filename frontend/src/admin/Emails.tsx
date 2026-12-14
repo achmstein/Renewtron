@@ -381,7 +381,7 @@ function EmailPane({ id, onBack }: { id: string; onBack: () => void }) {
           {e.bodyHtml && e.bodyText ? (
             <Button size="sm" variant="ghost" onClick={() => setAsText((v) => !v)}>{asText ? 'Show as sent' : 'Show plain text'}</Button>
           ) : null}
-          {e.renewalRequestId ? <Button asChild size="sm" variant="ghost"><Link to={`/admin/renewals/${e.renewalRequestId}`}>Open renewal</Link></Button> : null}
+          {e.renewalRequestId ? <Button asChild size="sm" variant="ghost"><Link to={`/admin/asic-runs/${e.renewalRequestId}`}>Open renewal</Link></Button> : null}
           {e.leadId ? <Button asChild size="sm" variant="ghost"><Link to={`/admin/leads/${e.leadId}`}>Open lead</Link></Button> : null}
           {e.resendOfId ? <Button asChild size="sm" variant="ghost"><Link to={`/admin/emails/${e.resendOfId}`}>Earlier send</Link></Button> : null}
         </div>

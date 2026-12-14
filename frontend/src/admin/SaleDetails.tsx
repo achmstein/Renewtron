@@ -165,7 +165,7 @@ export default function SaleDetails() {
           <DetailRow label="Due date" value={data.renewalDueDate ? fmtDateTime(data.renewalDueDate) : '—'} />
           <DetailRow label="Date of birth" value={data.dateOfBirth ?? '—'} />
           <DetailRow label="Address" value={data.address || '—'} />
-          {data.renewal ? <DetailRow label="Renewal" value={<Link to={`/admin/renewals/${data.renewal.id}`} className="break-all text-link hover:underline">{data.renewal.id}</Link>} mono /> : null}
+          {data.renewal ? <DetailRow label="Renewal" value={<Link to={`/admin/asic-runs/${data.renewal.id}`} className="break-all text-link hover:underline">{data.renewal.id}</Link>} mono /> : null}
         </dl>
         {data.errorMessage ? (
           <div className="mt-4">
@@ -229,7 +229,7 @@ function nextStep(d: Detail, tryAgain: ReactNode, keyButton: ReactNode, undoButt
     }
     return (
       <NextStep meaning={s.meaning} title={s.meaning === 'action' ? 'The renewal needs a person.' : 'Nothing to do here; follow the renewal.'}
-        actions={<Button asChild size="sm"><Link to={d.orderId ? `/admin/renewal-orders/${d.orderId}` : `/admin/renewals/${r.id}`}>Open renewal</Link></Button>}>
+        actions={<Button asChild size="sm"><Link to={d.orderId ? `/admin/renewals/${d.orderId}` : `/admin/asic-runs/${r.id}`}>Open renewal</Link></Button>}>
         Renewal: {s.label.toLowerCase()}, started <When at={r.initiatedAt} />.
       </NextStep>
     )

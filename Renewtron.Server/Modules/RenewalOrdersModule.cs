@@ -104,7 +104,7 @@ public sealed class RenewalOrdersModule : ICarterModule
             var source = o.Source switch
             {
                 RenewalOrderSource.Ontraport => new { label = "Ontraport sale", to = $"/admin/ontraport-sales/{o.SourceId}" },
-                _ => new { label = o.Source == RenewalOrderSource.Wizard ? "Paid on the website" : "Manual renewal", to = $"/admin/renewals/{o.SourceId}" },
+                _ => new { label = o.Source == RenewalOrderSource.Wizard ? "Paid on the website" : "Manual renewal", to = $"/admin/asic-runs/{o.SourceId}" },
             };
             var decision = new
             {

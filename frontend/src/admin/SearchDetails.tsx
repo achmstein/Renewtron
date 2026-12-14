@@ -101,7 +101,7 @@ export default function SearchDetails() {
                   </div>
                 </div>
                 {r.renewalRequest
-                  ? <Link to={`/admin/renewals/${r.renewalRequest.id}`} className="shrink-0"><Status entry={renewalStatus(r.renewalRequest)} /></Link>
+                  ? <Link to={`/admin/asic-runs/${r.renewalRequest.id}`} className="shrink-0"><Status entry={renewalStatus(r.renewalRequest)} /></Link>
                   : null}
               </div>
             ))}
@@ -139,7 +139,7 @@ function nextStep(d: Detail): ReactNode {
   if (stuck) {
     return (
       <NextStep meaning="action" title="A renewal from this search needs a person."
-        actions={<Button asChild size="sm"><Link to={`/admin/renewals/${stuck.id}`}>Open renewal</Link></Button>}>
+        actions={<Button asChild size="sm"><Link to={`/admin/asic-runs/${stuck.id}`}>Open renewal</Link></Button>}>
         {renewalStatus(stuck).label}, started <When at={stuck.initiatedAt} />.
       </NextStep>
     )
