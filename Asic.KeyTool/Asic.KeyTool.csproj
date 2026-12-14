@@ -20,4 +20,12 @@
 		<None Update="appsettings.Development.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" Condition="Exists('appsettings.Development.json')" />
 	</ItemGroup>
 
+	<!-- Playwright's browser driver (.playwright, node.exe included) stays beside the exe. Newer SDKs
+	     drop node.exe from a single-file publish (NETSDK1236), and without it no browser starts. -->
+	<Target Name="KeepPlaywrightOutOfBundle" AfterTargets="ComputeResolvedFilesToPublishList">
+		<ItemGroup>
+			<ResolvedFileToPublish Update="@(ResolvedFileToPublish)" Condition="$([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').StartsWith('.playwright'))" ExcludeFromSingleFile="true" />
+		</ItemGroup>
+	</Target>
+
 </Project>
