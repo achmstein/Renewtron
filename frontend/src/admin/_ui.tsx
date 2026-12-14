@@ -123,16 +123,18 @@ export function StatStrip({ children, cols, bare, className }: {
     const grid = <div className={cn('grid gap-px bg-border [&>*]:bg-card', cols, bare && className)}>{children}</div>
     return bare ? grid : <Card className={cn('gap-0 overflow-hidden py-0', className)}>{grid}</Card>
   }
-  // Two to a row on phones, all in one row from sm. The lines are a 1px gap over the border colour,
+  // Two to a row on phones, all in one row from sm (five from lg). The lines are a 1px gap over the border colour,
   // so they come out right however the cells wrap.
   const n = Children.toArray(children).length
   return (
     <Card className={cn('gap-0 overflow-hidden py-0', className)}>
       <div className={cn(
         'grid grid-cols-2 gap-px bg-border [&>*]:bg-card',
-        n >= 4 ? 'sm:grid-cols-4' : n === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2',
+        // Five go in one row only on wide screens; in four columns the fifth would sit alone.
+        n === 5 ? 'lg:grid-cols-5' : n >= 4 ? 'sm:grid-cols-4' : n === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2',
         // An odd count leaves the last stat alone on its row: let it take the whole row.
-        n % 2 === 1 && '[&>*:last-child]:col-span-2 sm:[&>*:last-child]:col-span-1',
+        n % 2 === 1 && '[&>*:last-child]:col-span-2',
+        n % 2 === 1 && (n === 5 ? 'lg:[&>*:last-child]:col-span-1' : 'sm:[&>*:last-child]:col-span-1'),
       )}>
         {children}
       </div>
