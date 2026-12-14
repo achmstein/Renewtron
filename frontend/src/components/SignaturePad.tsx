@@ -61,6 +61,7 @@ export default function SignaturePad({ onChange, disabled }: Props) {
     e.preventDefault()
     e.currentTarget.setPointerCapture(e.pointerId)
     drawing.current = true
+    setEmpty(false)
     const p = point(e)
     last.current = p
     const ctx = e.currentTarget.getContext('2d')!
@@ -89,7 +90,6 @@ export default function SignaturePad({ onChange, disabled }: Props) {
     last.current = null
     if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId)
     const signed = ink.current >= MIN_INK
-    setEmpty(!signed)
     onChange(signed ? e.currentTarget.toDataURL('image/png') : null)
   }
 
