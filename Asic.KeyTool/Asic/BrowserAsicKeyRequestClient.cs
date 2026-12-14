@@ -35,6 +35,11 @@ public sealed class BrowserAsicKeyRequestClient
     private const string FieldEmail = Prefix + "contactDetails-1-emailAddress-1";
     private const string FieldConfirmEmail = Prefix + "contactDetails-1-confirmEmailAddress-1";
     private const string FieldNeedAttachments = Prefix + "needAttachments-1";
+    // The Attachments section that "Yes" opens on the same page: four rows of description + file.
+    private const string FieldAttachmentDescription = "message-1-formData-1-attachments-1-attachment-1-description-1";
+    private const string FieldAttachmentFile = "message-1-formData-1-attachments-1-attachment-1-inlineAttachment-1";
+    /// <summary>The form's limit for each attachment.</summary>
+    private const int MaxAttachmentBytes = 10 * 1024 * 1024;
     private const string FieldDeclaresAuthorised = "message-1-formData-1-declares-1-declaresAuthorised-1-isTrue-1";
     private const string FieldDeclaresPrivacy = "message-1-formData-1-declares-1-declaresPrivacy-1-isTrue-1";
 
@@ -229,7 +234,25 @@ public sealed class BrowserAsicKeyRequestClient
             await page.FillAsync(Name(FieldEmail), Truncate(input.Email, 50));
             await page.FillAsync(Name(FieldConfirmEmail), Truncate(input.Email, 50));
 
-            await CheckIfPresentAsync(page, $"input[name='{FieldNeedAttachments}'][value='false']");
+            if (input.Attachment is { } attachment)
+            {
+                if (attachment.Pdf.Length > MaxAttachmentBytes)
+                    return AsicKeyRequestResult.Failed($"The signed declaration is {attachment.Pdf.Length / 1024 / 1024} MB; ASIC takes at most 10 MB.", attempts, transient: false);
+                Report("attaching the signed declaration");
+                await page.CheckAsync($"input[name='{FieldNeedAttachments}'][value='true']");
+                await page.Locator(Name(FieldAttachmentFile)).WaitForAsync(new() { State = WaitForSelectorState.Visible, Timeout = 15_000 });
+                await page.FillAsync(Name(FieldAttachmentDescription), Truncate(attachment.Description, 256));
+                await page.SetInputFilesAsync(Name(FieldAttachmentFile), new FilePayload
+                {
+                    Name = attachment.FileName,
+                    MimeType = "application/pdf",
+                    Buffer = attachment.Pdf,
+                });
+            }
+            else
+            {
+                await CheckIfPresentAsync(page, $"input[name='{FieldNeedAttachments}'][value='false']");
+            }
             await CheckIfPresentAsync(page, Name(FieldDeclaresAuthorised));
             await CheckIfPresentAsync(page, Name(FieldDeclaresPrivacy));
 

@@ -286,6 +286,22 @@ public static class Program
             return null;
         }
 
+        // ASIC refuses an enquiry without the holder's signed declaration: no signature, no send.
+        try
+        {
+            enquiry.Declaration = await _server.DeclarationAsync(row.Id, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            AnsiConsole.MarkupLine($"[yellow]{Markup.Escape(row.BusinessName)}: couldn't fetch the signed declaration — {Markup.Escape(ex.Message)}[/]");
+            return null;
+        }
+        if (enquiry.Declaration == null)
+        {
+            AnsiConsole.MarkupLine($"[yellow]{Markup.Escape(row.BusinessName)}: the client hasn't signed the declaration yet — not sent[/]");
+            return null;
+        }
+
         try
         {
             await _server.ClaimAsync(row.Id, ct);
@@ -410,7 +426,9 @@ public static class Program
                 Field("Your family name", input.FamilyName),
                 Field("Your telephone number", $"{input.PhonePrefix} {input.PhoneNumber}".Trim()),
                 Field("Your email address", input.Email),
-                new Markup("[grey]Attach any documents:[/] No · tick both declarations")))
+                new Markup(input.Attachment is { } attachment
+                    ? $"[grey]Attach any documents:[/] Yes · {Markup.Escape(attachment.Description)} ({Markup.Escape(attachment.FileName)}) · tick both declarations"
+                    : "[grey]Attach any documents:[/] No · tick both declarations")))
             .Header(" Fill in ASIC's form with this ")
             .BorderColor(Color.Grey));
         AnsiConsole.MarkupLine($"[grey]{BrowserAsicKeyRequestClient.LandingUrl}[/]\n");

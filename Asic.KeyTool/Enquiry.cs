@@ -36,6 +36,8 @@ public sealed class Enquiry
     /// delivery email and template. Blank for a typed-in enquiry, which uses the tool's own.
     /// </summary>
     public string Question { get; set; } = "";
+    /// <summary>The client's signed declaration from Renewtron, attached to the form; null for a typed-in enquiry.</summary>
+    public AsicAttachment? Declaration { get; set; }
 
     // ---- outcome ---------------------------------------------------------------------
     public bool Submitted { get; set; }
@@ -72,6 +74,7 @@ public sealed class Enquiry
                 : Render(string.IsNullOrWhiteSpace(settings.MessageTemplate)
                     ? KeyToolSettings.DefaultMessageTemplate
                     : settings.MessageTemplate, (settings.RequestEmail ?? "").Trim()),
+            Attachment = Declaration,
         };
     }
 

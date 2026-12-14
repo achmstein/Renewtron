@@ -60,6 +60,8 @@ const VOCABULARY: Record<StatusKind, Record<string, StatusEntry>> = {
   // AsicKeyRequestStatus
   keyRequest: {
     Pending:     { label: 'To send',       meaning: 'action',  hint: 'Send it from the key tool.' },
+    // Not a stored status: Pending, but the client hasn't signed the declaration yet.
+    WaitingSignature: { label: 'Waiting for signature', meaning: 'waiting', hint: 'The client hasn’t signed the declaration. ASIC refuses the enquiry without it, so the key tool sends it once they sign.' },
     Manual:      { label: 'With a person', meaning: 'working', hint: 'Someone is filling in ASIC’s form now.' },
     Submitted:   { label: 'Sent to ASIC',  meaning: 'waiting', hint: 'Waiting for ASIC to email the key.' },
     KeyReceived: { label: 'Key received',  meaning: 'done' },

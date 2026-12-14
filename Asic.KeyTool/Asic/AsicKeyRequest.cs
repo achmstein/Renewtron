@@ -15,7 +15,15 @@ public sealed class AsicKeyRequestInput
     public string PhoneNumber { get; init; } = "";
     /// <summary>The free-text enquiry ("My name is … please email a copy of my ASIC key to …").</summary>
     public string Question { get; init; } = "";
+    /// <summary>
+    /// The client's signed declaration (a PDF from Renewtron), attached to the enquiry: ASIC
+    /// refuses a key request for a holder who hasn't signed anything. Null sends none.
+    /// </summary>
+    public AsicAttachment? Attachment { get; init; }
 }
+
+/// <summary>A document for the form's Attachments section: PDF only, at most 10 MB.</summary>
+public sealed record AsicAttachment(string FileName, string Description, byte[] Pdf);
 
 public sealed class AsicKeyRequestResult
 {

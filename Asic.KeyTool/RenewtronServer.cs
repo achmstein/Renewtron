@@ -83,6 +83,28 @@ public sealed class RenewtronServer
         return await response.Content.ReadFromJsonAsync<List<ServerRequest>>(Json, ct) ?? [];
     }
 
+    /// <summary>
+    /// The client's signed declaration as a PDF, to attach to the enquiry; null when they
+    /// haven't signed (Renewtron doesn't list those, but a row can be older than the list).
+    /// </summary>
+    public async Task<AsicAttachment?> DeclarationAsync(Guid id, CancellationToken ct)
+    {
+        await EnsureLoggedInAsync(ct);
+        using var response = await _http.GetAsync($"api/admin/asic-key-requests/{id}/declaration.pdf", ct);
+        if (response.StatusCode == HttpStatusCode.NotFound) return null;
+        if (response.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            _loggedIn = false;
+            throw new InvalidOperationException("Renewtron session expired; run again.");
+        }
+        response.EnsureSuccessStatusCode();
+        var pdf = await response.Content.ReadAsByteArrayAsync(ct);
+        var name = response.Content.Headers.ContentDisposition?.FileNameStar
+                   ?? response.Content.Headers.ContentDisposition?.FileName?.Trim('"')
+                   ?? "Signed-declaration.pdf";
+        return new AsicAttachment(name, "Signed declaration of the business name holder", pdf);
+    }
+
     /// <summary>Marks the row as taken by this person, so the server's own run leaves it alone.</summary>
     public async Task ClaimAsync(Guid id, CancellationToken ct)
     {

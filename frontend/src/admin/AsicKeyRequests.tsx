@@ -168,7 +168,10 @@ export default function AsicKeyRequests() {
         const r = row.original
         return (
           <div>
-            <RequestStatusPill status={r.status} />
+            <RequestStatusPill status={shownStatus(r)} />
+            {r.signed === false && (r.status === 'Failed' || r.status === 'Manual') ? (
+              <div className="mt-1 text-caption text-muted-foreground">Client hasn’t signed</div>
+            ) : null}
             {r.asicReferenceNumber ? (
               <div className="mt-1 text-caption text-muted-foreground">Ref <span className="font-mono tabular-nums">{r.asicReferenceNumber}</span></div>
             ) : null}
@@ -207,9 +210,11 @@ export default function AsicKeyRequests() {
                 <RotateCw /><span className="hidden sm:inline">Re-queue</span>
               </Button>
             ) : null}
-            <Button variant="outline" size="sm" onClick={(e) => { e.stopPropagation(); setRecord(r) }} title="Fill in ASIC's form with these details and record the reference number">
-              <ClipboardCheck /> {r.status === 'Submitted' ? 'Update' : 'Do it'}
-            </Button>
+            {r.signed === false && r.status !== 'Submitted' ? null : (
+              <Button variant="outline" size="sm" onClick={(e) => { e.stopPropagation(); setRecord(r) }} title="Fill in ASIC's form with these details and record the reference number">
+                <ClipboardCheck /> {r.status === 'Submitted' ? 'Update' : 'Do it'}
+              </Button>
+            )}
           </div>
         )
       },
@@ -306,6 +311,11 @@ function defaultStats(): Stats {
   }
 }
 
+/** A request still to send whose client hasn't signed reads as waiting for the signature. */
+function shownStatus(r: Row): string {
+  return r.status === 'Pending' && r.signed === false ? 'WaitingSignature' : r.status
+}
+
 function RequestStatusPill({ status }: { status: string }) {
   return <Status kind="keyRequest" status={status} />
 }
@@ -342,7 +352,8 @@ function FormValues({ row }: { row: Row }) {
     ['Your family name', row.familyName],
     ['Telephone (area / number)', `${row.phonePrefix} ${row.phoneNumber}`.trim()],
     ['Your email address', row.email],
-    ['Attach documents', 'No — then tick both declarations'],
+    ['Attach documents', 'Yes — the signed declaration PDF (below), then tick both declarations'],
+    ['Description of document', 'Signed declaration of the business name holder'],
   ]
   return (
     <dl className="divide-y rounded-lg border text-sm">
@@ -352,6 +363,14 @@ function FormValues({ row }: { row: Row }) {
           <dd className="min-w-0 sm:col-span-3"><CopyValue value={v} /></dd>
         </div>
       ))}
+      <div className="grid gap-1 px-3 py-2 sm:grid-cols-5 sm:gap-3">
+        <dt className="text-caption text-muted-foreground sm:col-span-2">Attachment</dt>
+        <dd className="min-w-0 sm:col-span-3">
+          {row.signed === false
+            ? <span className="text-muted-foreground">Not signed yet: don’t send it</span>
+            : <a className="font-medium text-primary underline-offset-4 hover:underline" href={`/api/admin/asic-key-requests/${row.id}/declaration.pdf`} target="_blank" rel="noreferrer">Signed declaration (PDF)</a>}
+        </dd>
+      </div>
     </dl>
   )
 }
@@ -428,7 +447,7 @@ function DetailDialog({ row, onClose }: { row: Row | null; onClose: () => void }
             </DialogHeader>
             <DialogBody className="space-y-4">
               <div className="flex flex-wrap items-center gap-3">
-                <RequestStatusPill status={row.status} />
+                <RequestStatusPill status={shownStatus(row)} />
                 <ClientLink kind="keyRequest" id={row.id} />
               </div>
               <dl className="grid grid-cols-2 gap-x-6 gap-y-3 [overflow-wrap:anywhere] sm:grid-cols-3">

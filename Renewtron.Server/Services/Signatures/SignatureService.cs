@@ -159,20 +159,52 @@ public sealed class SignatureService(ApplicationDbContext db, IOntraportSalesSer
     // ---- for the admin ----------------------------------------------------------------
 
     /// <summary>
+    /// Key requests whose client has (or hasn't) signed the declaration, matched as
+    /// <see cref="FindRowForAsync"/> does: by Ontraport contact, else by email. ASIC refuses an
+    /// enquiry that comes without it, so only signed ones are sent.
+    /// </summary>
+    public static IQueryable<AsicKeyRequest> WhereSigned(IQueryable<AsicKeyRequest> requests, ApplicationDbContext db, bool signed = true) =>
+        requests.Where(r => db.SignedDeclarations.Any(s =>
+            (r.OntraportContactId != null && s.OntraportContactId == r.OntraportContactId)
+            || (s.Email != null && s.Email == r.Email)) == signed);
+
+    /// <summary>Of these requests, the ids whose client has signed (one query for a page of rows).</summary>
+    public static async Task<HashSet<Guid>> SignedIdsAsync(ApplicationDbContext db, IReadOnlyCollection<AsicKeyRequest> requests, CancellationToken ct = default)
+    {
+        if (requests.Count == 0) return [];
+        var contacts = requests.Select(r => r.OntraportContactId).Where(c => !string.IsNullOrWhiteSpace(c)).Distinct().ToList();
+        var emails = requests.Select(r => r.Email.Trim().ToLower()).Where(e => e.Length > 0).Distinct().ToList();
+        var found = await db.SignedDeclarations.AsNoTracking()
+            .Where(s => (s.OntraportContactId != null && contacts.Contains(s.OntraportContactId)) || (s.Email != null && emails.Contains(s.Email.ToLower())))
+            .Select(s => new { s.OntraportContactId, s.Email })
+            .ToListAsync(ct);
+        var signedContacts = found.Where(f => f.OntraportContactId != null).Select(f => f.OntraportContactId!).ToHashSet();
+        var signedEmails = found.Where(f => f.Email != null).Select(f => f.Email!.Trim().ToLower()).ToHashSet();
+        return requests
+            .Where(r => (r.OntraportContactId != null && signedContacts.Contains(r.OntraportContactId)) || signedEmails.Contains(r.Email.Trim().ToLower()))
+            .Select(r => r.Id)
+            .ToHashSet();
+    }
+
+
+    /// <summary>
     /// The newest declaration signed by this client: by Ontraport contact, else by email.
     /// Null when they haven't signed one.
     /// </summary>
-    public static async Task<object?> FindForAsync(ApplicationDbContext db, string? contactId, string? email, CancellationToken ct = default)
+    public static async Task<object?> FindForAsync(ApplicationDbContext db, string? contactId, string? email, CancellationToken ct = default) =>
+        await FindRowForAsync(db, contactId, email, ct) is { } row ? ToDto(row) : null;
+
+    /// <inheritdoc cref="FindForAsync"/>
+    public static async Task<SignedDeclaration?> FindRowForAsync(ApplicationDbContext db, string? contactId, string? email, CancellationToken ct = default)
     {
         contactId = string.IsNullOrWhiteSpace(contactId) ? null : contactId.Trim();
         var emailLower = string.IsNullOrWhiteSpace(email) ? null : email.Trim().ToLower();
         if (contactId is null && emailLower is null) return null;
 
-        var row = await db.SignedDeclarations.AsNoTracking()
+        return await db.SignedDeclarations.AsNoTracking()
             .Where(s => (contactId != null && s.OntraportContactId == contactId) || (emailLower != null && s.Email != null && s.Email.ToLower() == emailLower))
             .OrderByDescending(s => s.SignedAt)
             .FirstOrDefaultAsync(ct);
-        return row is null ? null : ToDto(row);
     }
 
     public static object ToDto(SignedDeclaration s) => new

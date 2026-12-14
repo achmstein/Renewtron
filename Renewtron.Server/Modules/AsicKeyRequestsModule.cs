@@ -50,13 +50,13 @@ public sealed class AsicKeyRequestsModule : ICarterModule
 
             var current = settings.CurrentValue;
             var filteredCount = await Filtered().CountAsync();
-            var items = (await Filtered()
+            var pageRows = await Filtered()
                 .OrderByDescending(r => r.CreatedAt)
                 .Skip((page - 1) * pageSize)
                 .Take(pageSize)
-                .ToListAsync())
-                .Select(r => ToDetail(r, current))
-                .ToList();
+                .ToListAsync();
+            var signedIds = await SignatureService.SignedIdsAsync(db, pageRows);
+            var items = pageRows.Select(r => ToDetail(r, current, signedIds.Contains(r.Id))).ToList();
 
             var statusFacet = await Filtered(applyStatus: false)
                 .GroupBy(r => r.Status).Select(g => new { g.Key, Count = g.Count() }).ToListAsync();
@@ -128,14 +128,16 @@ public sealed class AsicKeyRequestsModule : ICarterModule
         group.MapGet("/manual", async (ApplicationDbContext db, IOptionsMonitor<AsicKeyRequestSettings> settings, int max = 50) =>
         {
             var current = settings.CurrentValue;
-            var rows = (await db.AsicKeyRequests.AsNoTracking()
+            // Only clients who signed the declaration: ASIC refuses the enquiry without it, and the
+            // tool attaches it to every one it sends. The rest wait here until the client signs.
+            var rows = (await SignatureService.WhereSigned(db.AsicKeyRequests.AsNoTracking(), db)
                 .Where(r => r.Status == AsicKeyRequestStatus.Pending || r.Status == AsicKeyRequestStatus.Failed || r.Status == AsicKeyRequestStatus.Manual)
                 .Where(r => !r.IsTest)
                 .OrderBy(r => r.Status == AsicKeyRequestStatus.Manual ? 0 : r.Status == AsicKeyRequestStatus.Failed ? 1 : 2)
                 .ThenBy(r => r.CreatedAt)
                 .Take(Math.Clamp(max, 1, 200))
                 .ToListAsync())
-                .Select(r => ToDetail(r, current))
+                .Select(r => ToDetail(r, current, signed: true))
                 .ToList();
             return Results.Ok(rows);
         });
@@ -196,9 +198,19 @@ public sealed class AsicKeyRequestsModule : ICarterModule
                 ? await db.AsicKeyNotifications.AsNoTracking().Where(n => n.Id == letterId)
                     .Select(n => new { id = n.Id, status = n.Status.ToString(), receivedAt = n.ReceivedAt, hasKey = n.AsicKey != null }).FirstOrDefaultAsync()
                 : null;
-            // The declaration the client signed after paying: what staff sign ASIC's pages with.
+            // The declaration the client signed after paying: the key tool attaches it to the enquiry.
             var signature = await SignatureService.FindForAsync(db, r.OntraportContactId, r.Email);
-            return Results.Ok(new { request = ToDetail(r, settings.CurrentValue), client, sale, letter, signature });
+            return Results.Ok(new { request = ToDetail(r, settings.CurrentValue, signature != null), client, sale, letter, signature });
+        });
+
+        // The client's signed declaration as a PDF: what goes to ASIC with the key enquiry.
+        group.MapGet("/{id:guid}/declaration.pdf", async (Guid id, ApplicationDbContext db) =>
+        {
+            var r = await db.AsicKeyRequests.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id);
+            if (r is null) return Results.NotFound();
+            var signed = await SignatureService.FindRowForAsync(db, r.OntraportContactId, r.Email);
+            if (signed is null) return Results.NotFound(new { error = "The client hasn't signed the declaration." });
+            return Results.File(SignedDeclarationPdf.Build(signed), "application/pdf", SignedDeclarationPdf.FileName(signed));
         });
 
         group.MapPost("/{id:guid}/requeue", async (Guid id, ApplicationDbContext db, IOptionsMonitor<AsicKeyRequestSettings> settings) =>
@@ -243,7 +255,7 @@ public sealed class AsicKeyRequestsModule : ICarterModule
     private static string Truncate(string value, int max) => value.Length <= max ? value : value[..max];
 
     /// <summary>The row plus the form values a person needs, phone split the way ASIC's boxes want it.</summary>
-    public static object ToDetail(AsicKeyRequest r, AsicKeyRequestSettings settings)
+    public static object ToDetail(AsicKeyRequest r, AsicKeyRequestSettings settings, bool? signed = null)
     {
         var (prefix, number) = AsicKeyRequestService.ResolvePhone(r.Phone, settings);
         return new
@@ -274,6 +286,7 @@ public sealed class AsicKeyRequestsModule : ICarterModule
             processedAt = r.ProcessedAt,
             submittedAt = r.SubmittedAt,
             keyReceivedAt = r.KeyReceivedAt,
+            signed, // has the client signed the declaration (null where it wasn't looked up)
         };
     }
 

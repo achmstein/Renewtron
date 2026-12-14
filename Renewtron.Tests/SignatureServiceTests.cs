@@ -134,6 +134,34 @@ public class SignatureServiceTests
     }
 
     [Fact]
+    public async Task Only_requests_whose_client_signed_go_to_the_key_tool()
+    {
+        using var db = NewDb();
+        AsicKeyRequest Request(string? contact, string email) => new()
+        {
+            Id = Guid.NewGuid(), OntraportContactId = contact, Email = email, GivenNames = "A", FamilyName = "B",
+            Abn = "12345678901", BusinessName = "X", CreatedAt = DateTime.UtcNow,
+        };
+        var byContact = Request(ContactId, "old@example.com");
+        var byEmail = Request(null, "Jane@Example.com");
+        var unsigned = Request("424242", "nobody@example.com");
+        db.AsicKeyRequests.AddRange(byContact, byEmail, unsigned);
+        db.SignedDeclarations.AddRange(
+            new SignedDeclaration { Id = Guid.NewGuid(), Source = "Ontraport", OntraportContactId = ContactId, FullName = "S", Declaration = "d", SignaturePng = [1] },
+            new SignedDeclaration { Id = Guid.NewGuid(), Source = "Checkout", Email = "Jane@Example.com", FullName = "J", Declaration = "d", SignaturePng = [1] });
+        db.SaveChanges();
+
+        var signed = SignatureService.WhereSigned(db.AsicKeyRequests, db).Select(r => r.Id).ToHashSet();
+        Assert.Equal(new HashSet<Guid> { byContact.Id, byEmail.Id }, signed);
+        Assert.Equal(unsigned.Id, Assert.Single(SignatureService.WhereSigned(db.AsicKeyRequests, db, signed: false)).Id);
+
+        // The admin list's per-page lookup agrees, and ignores the email's case.
+        byEmail.Email = "JANE@example.com";
+        var ids = await SignatureService.SignedIdsAsync(db, [byContact, byEmail, unsigned]);
+        Assert.Equal(new HashSet<Guid> { byContact.Id, byEmail.Id }, ids);
+    }
+
+    [Fact]
     public async Task Staff_find_the_signature_by_contact_or_email()
     {
         using var db = NewDb();
@@ -144,5 +172,52 @@ public class SignatureServiceTests
         Assert.NotNull(await SignatureService.FindForAsync(db, null, "JANE@example.com"));
         Assert.Null(await SignatureService.FindForAsync(db, "999", "someone@else.com"));
         Assert.Null(await SignatureService.FindForAsync(db, null, null));
+    }
+}
+
+/// <summary>The signed declaration PDF that goes to ASIC with the key enquiry.</summary>
+public class SignedDeclarationPdfTests
+{
+    [Fact]
+    public void It_holds_the_signer_the_names_the_declaration_and_the_signature()
+    {
+        var png = Convert.FromHexString("89504E470D0A1A0A0000000D49484452000000010000000108060000001F15C4890000000D49444154789C63109450FF0F0001DE0150C9A958A40000000049454E44AE426082");
+        // A real drawing for the preview, when one is given.
+        if (Environment.GetEnvironmentVariable("RENEWTRON_PDF_SIGNATURE") is { Length: > 0 } drawing) png = File.ReadAllBytes(drawing);
+        var signed = new SignedDeclaration
+        {
+            Id = Guid.NewGuid(), SignedAt = new DateTime(2026, 12, 14, 8, 16, 0, DateTimeKind.Utc), Source = "Ontraport",
+            FullName = "Jane Sample", Email = "jane@example.com", Abn = "12345678901",
+            BusinessNames = "SAMPLE PLUMBING SERVICES\nSAMPLE GAS FITTING",
+            Declaration = string.Join('\n', SignatureService.Declaration), SignaturePng = png, IpAddress = "203.0.113.7",
+        };
+
+        var pdf = SignedDeclarationPdf.Build(signed);
+        var preview = Environment.GetEnvironmentVariable("RENEWTRON_PDF_PREVIEW");
+        if (!string.IsNullOrEmpty(preview)) File.WriteAllBytes(preview, pdf);
+
+        using var doc = UglyToad.PdfPig.PdfDocument.Open(pdf);
+        var page = Assert.Single(doc.GetPages());
+        var text = string.Join(" ", page.GetWords().Select(w => w.Text));
+        Assert.Contains("Jane Sample", text);
+        Assert.Contains("12 345 678 901", text);
+        Assert.Contains("SAMPLE GAS FITTING", text);
+        Assert.Contains("206B(1)", text);
+        Assert.Contains("14 December 2026", text); // 7:16 pm in Sydney
+        Assert.NotEmpty(page.GetImages());
+        Assert.Equal("Signed-declaration-Jane-Sample.pdf", SignedDeclarationPdf.FileName(signed));
+    }
+
+    [Fact]
+    public void A_signature_image_that_wont_read_still_gives_the_page()
+    {
+        var signed = new SignedDeclaration
+        {
+            Id = Guid.NewGuid(), SignedAt = DateTime.UtcNow, Source = "Checkout", FullName = "Jane Sample",
+            Declaration = string.Join('\n', SignatureService.Declaration),
+            SignaturePng = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, .. new byte[200]],
+        };
+        using var doc = UglyToad.PdfPig.PdfDocument.Open(SignedDeclarationPdf.Build(signed));
+        Assert.Contains("couldn't be read", string.Join(" ", doc.GetPage(1).GetWords().Select(w => w.Text)));
     }
 }

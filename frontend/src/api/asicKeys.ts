@@ -38,6 +38,8 @@ export interface AsicKeyRequestDto {
   processedAt: string | null
   submittedAt: string | null
   keyReceivedAt: string | null
+  /** Has the client signed the declaration? ASIC refuses the enquiry without it. Null where it wasn't looked up. */
+  signed?: boolean | null
 }
 
 export interface AsicKeyNotificationDto {

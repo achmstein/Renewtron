@@ -61,8 +61,11 @@ public sealed class TodayModule : ICarterModule
         Decide: await Orders(db).OrdersIn(WorkQueues.OrderDecide).CountAsync(),
         Stuck: await Orders(db).OrdersStuck(db, now).CountAsync(),
         BpayToPay: await db.RenewalRequests.AsNoTracking().Where(WorkQueues.BpayToPay).CountAsync(),
+        // To send (only once the client has signed the declaration) and failed ones to look at.
         KeyRequests: await db.AsicKeyRequests.AsNoTracking()
-            .CountAsync(r => !r.IsTest && WorkQueues.KeyRequestOpen.Contains(r.Status)),
+                .CountAsync(r => !r.IsTest && r.Status == AsicKeyRequestStatus.Failed)
+            + await SignatureService.WhereSigned(db.AsicKeyRequests.AsNoTracking(), db)
+                .CountAsync(r => !r.IsTest && WorkQueues.KeyRequestOpen.Contains(r.Status) && r.Status != AsicKeyRequestStatus.Failed),
         KeysToSort: await db.AsicKeyNotifications.AsNoTracking()
             .CountAsync(n => !WorkQueues.KeyLetterSettled.Contains(n.Status)),
         Duplicates: await db.Clients.AsNoTracking()
@@ -132,8 +135,12 @@ public sealed class TodayModule : ICarterModule
                 b.BpayPaymentError, null, CanRetry: false)).Where(i => Mine(i.ClientId)).ToList();
 
             // ── ASIC keys ─────────────────────────────────────────────────────────
+            // Waiting to be sent only once the client has signed the declaration (the key tool
+            // sends nothing else); failed ones show whether or not they've signed.
             var requests = await db.AsicKeyRequests.AsNoTracking()
                 .Where(r => !r.IsTest && WorkQueues.KeyRequestOpen.Contains(r.Status))
+                .Where(r => r.Status == AsicKeyRequestStatus.Failed || db.SignedDeclarations.Any(s =>
+                    (r.OntraportContactId != null && s.OntraportContactId == r.OntraportContactId) || (s.Email != null && s.Email == r.Email)))
                 .OrderBy(r => r.CreatedAt)
                 .Select(r => new
                 {

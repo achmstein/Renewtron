@@ -20,6 +20,12 @@ receipt and records it on the server. There is no captcha solver and nothing to 
 captcha is invisible and the browser handles it. Leave the window alone while it works; it
 closes when it's done.
 
+Every enquiry carries the client's **signed declaration**: the PDF Renewtron makes from what
+they signed straight after paying. The tool answers "Attach any documents?" with Yes and
+attaches it ("Signed declaration of the business name holder"); ASIC refuses key requests
+that come without one. Renewtron only lists requests whose client has signed, and the tool
+won't send a row whose declaration it can't fetch. A typed-in enquiry goes without one.
+
 The browser runs with the tool's own profile in `%APPDATA%\Renewtron\asic-keytool-browser`.
 It can't drive your everyday Chrome profile (Chromium 136 and later refuses remote control of
 the default profile), so use **Sign in to Google** once: it opens that profile on Google's

@@ -1,7 +1,7 @@
 import { type ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Copy, Download, Loader2, RefreshCw } from 'lucide-react'
+import { Copy, Download, FileText, Loader2, RefreshCw } from 'lucide-react'
 import { sileo } from 'sileo'
 import { api, type AsicKeyNotificationDto, type AsicKeyRequestDto, type SignedDeclarationDto } from '../api/client'
 import { statusOf } from './_status'
@@ -190,6 +190,7 @@ export function KeyLetterDetails() {
 /* ─────────────────────────── Key request ─────────────────────────── */
 
 function requestHeadline(r: AsicKeyRequestDto): string {
+  if (r.status === 'Pending' && r.signed === false) return 'Waiting for the client to sign the declaration'
   switch (r.status) {
     case 'Pending': return 'To send: waiting for someone to send it from the key tool'
     case 'Manual': return 'Being sent to ASIC by a person now'
@@ -209,7 +210,8 @@ export function KeyRequestDetails() {
 
   if (isError || !data) return <NotFound what="Key request" back={{ to: '/admin/asic-key-requests', label: 'key requests' }} />
   const r = data.request
-  const status = statusOf('keyRequest', r.status)
+  const waitingSignature = r.signed === false && (r.status === 'Pending' || r.status === 'Failed' || r.status === 'Manual')
+  const status = statusOf('keyRequest', r.status === 'Pending' && waitingSignature ? 'WaitingSignature' : r.status)
   const openClient = data.client ? <Button asChild size="sm" variant="outline"><Link to={`/admin/clients/${data.client.id}`}>Open client</Link></Button> : null
   const names = [r.businessName, ...r.otherBusinessNames]
 
@@ -220,7 +222,13 @@ export function KeyRequestDetails() {
   }).catch(() => {})
 
   let next: ReactNode
-  switch (r.status) {
+  if (waitingSignature) {
+    next = (
+      <NextStep meaning="waiting" title="Nothing to send yet: the client hasn’t signed the declaration." actions={openClient}>
+        ASIC refuses an ASIC key enquiry without the holder’s signed declaration. The key tool sends it, with the declaration attached, once they sign.
+      </NextStep>
+    )
+  } else switch (r.status) {
     case 'Pending':
       next = <NextStep meaning="action" title="Send it from the key tool on the office PC." actions={<><Button asChild size="sm"><Link to="/admin/asic-key-requests">Key requests</Link></Button>{openClient}</>}><span title="The tool fills in ASIC’s form; a person submits it and records the reference.">Waiting since <When at={r.createdAt} />.</span></NextStep>
       break
@@ -274,7 +282,7 @@ export function KeyRequestDetails() {
       </div>
 
       <div className="mt-6">
-        <SignatureCard signature={data.signature} />
+        <SignatureCard requestId={r.id} signature={data.signature} />
       </div>
 
       <TechnicalDetail>
@@ -297,7 +305,7 @@ export function KeyRequestDetails() {
 }
 
 /** The declaration the client signed after paying: the signature staff sign ASIC's pages with. */
-function SignatureCard({ signature: s }: { signature: SignedDeclarationDto | null }) {
+function SignatureCard({ requestId, signature: s }: { requestId: string; signature: SignedDeclarationDto | null }) {
   if (!s) {
     return (
       <Section title="Signed declaration">
@@ -312,9 +320,13 @@ function SignatureCard({ signature: s }: { signature: SignedDeclarationDto | nul
     <Card className="gap-4">
       <CardHeader>
         <CardTitle>Signed declaration</CardTitle>
-        <CardAction>
+        <CardAction className="flex flex-wrap gap-2">
+          {/* The page that goes to ASIC with the key enquiry. */}
+          <Button asChild size="sm">
+            <a href={`/api/admin/asic-key-requests/${requestId}/declaration.pdf`} target="_blank" rel="noreferrer"><FileText />Declaration PDF</a>
+          </Button>
           <Button asChild size="sm" variant="outline">
-            <a href={s.signatureDataUrl} download={fileName}><Download />Download signature</a>
+            <a href={s.signatureDataUrl} download={fileName}><Download />Signature image</a>
           </Button>
         </CardAction>
       </CardHeader>
