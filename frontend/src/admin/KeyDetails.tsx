@@ -1,9 +1,9 @@
 import { type ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Copy, Loader2, RefreshCw } from 'lucide-react'
+import { Copy, Download, Loader2, RefreshCw } from 'lucide-react'
 import { sileo } from 'sileo'
-import { api, type AsicKeyNotificationDto, type AsicKeyRequestDto } from '../api/client'
+import { api, type AsicKeyNotificationDto, type AsicKeyRequestDto, type SignedDeclarationDto } from '../api/client'
 import { statusOf } from './_status'
 import { When } from './_rows'
 import { NextStep, RecordCrumbs, RecordHeader, StoryStrip, TechnicalDetail, type StoryStep, DetailRow } from './_record'
@@ -53,6 +53,7 @@ const SAMPLE_REQUEST: Awaited<ReturnType<typeof api.admin.asicKeyRequest>> = {
   },
   client: SAMPLE_CLIENT,
   sale: SAMPLE_SALE,
+  signature: null,
   letter: null,
 }
 
@@ -272,6 +273,10 @@ export function KeyRequestDetails() {
         </Section>
       </div>
 
+      <div className="mt-6">
+        <SignatureCard signature={data.signature} />
+      </div>
+
       <TechnicalDetail>
         <dl className="grid grid-cols-1 gap-x-8 gap-y-3 lg:grid-cols-2">
           <DetailRow label="Request ID" value={<span className="break-all">{r.id}</span>} mono />
@@ -288,6 +293,43 @@ export function KeyRequestDetails() {
       </TechnicalDetail>
     </div>
     </Skeletonizer>
+  )
+}
+
+/** The declaration the client signed after paying: the signature staff sign ASIC's pages with. */
+function SignatureCard({ signature: s }: { signature: SignedDeclarationDto | null }) {
+  if (!s) {
+    return (
+      <Section title="Signed declaration">
+        <p className="text-body text-muted-foreground">
+          Not signed. Clients sign it straight after paying; anyone who paid before the signing page went live hasn’t.
+        </p>
+      </Section>
+    )
+  }
+  const fileName = `signature-${(s.fullName || 'client').replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.png`
+  return (
+    <Card className="gap-4">
+      <CardHeader>
+        <CardTitle>Signed declaration</CardTitle>
+        <CardAction>
+          <Button asChild size="sm" variant="outline">
+            <a href={s.signatureDataUrl} download={fileName}><Download />Download signature</a>
+          </Button>
+        </CardAction>
+      </CardHeader>
+      <CardContent>
+        <div className="rounded-md border bg-white p-3">
+          <img src={s.signatureDataUrl} alt={`Signature of ${s.fullName || 'the client'}`} className="mx-auto max-h-40 w-auto" />
+        </div>
+        <dl className="mt-4 space-y-3">
+          <DetailRow label="Signed" value={<>{s.fullName || '—'}{s.email ? ` · ${s.email}` : ''} · {fmtDateTime(s.signedAt)}</>} />
+          {s.businessNames.length > 0 ? <DetailRow label="For" value={s.businessNames.join(', ')} /> : null}
+          <DetailRow label="They confirmed" value={<ol className="list-decimal space-y-1 pl-5">{s.declaration.map((p) => <li key={p}>{p}</li>)}</ol>} />
+          <DetailRow label="From" value={`${s.source === 'Ontraport' ? 'Ontraport order form' : 'Renewtron checkout'}${s.ipAddress ? ` · IP ${s.ipAddress}` : ''}`} />
+        </dl>
+      </CardContent>
+    </Card>
   )
 }
 

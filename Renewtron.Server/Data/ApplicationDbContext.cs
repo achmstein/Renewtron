@@ -31,6 +31,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<EmailTemplate> EmailTemplates { get; set; }
     public DbSet<EmailTemplateVersion> EmailTemplateVersions { get; set; }
     public DbSet<InboundSms> InboundSms { get; set; }
+    public DbSet<SignedDeclaration> SignedDeclarations { get; set; }
 
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -38,6 +39,26 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
         base.OnModelCreating(modelBuilder);
 
         modelBuilder.Entity<AppUser>().ToTable("Users");
+
+        modelBuilder.Entity<SignedDeclaration>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Source).IsRequired().HasMaxLength(20);
+            entity.Property(e => e.OntraportContactId).HasMaxLength(20);
+            entity.Property(e => e.FullName).IsRequired().HasMaxLength(200);
+            entity.Property(e => e.Email).HasMaxLength(200);
+            entity.Property(e => e.Abn).HasMaxLength(20);
+            entity.Property(e => e.BusinessNames).HasMaxLength(4000);
+            entity.Property(e => e.Declaration).IsRequired().HasMaxLength(4000);
+            entity.Property(e => e.SignaturePng).IsRequired();
+            entity.Property(e => e.IpAddress).HasMaxLength(50);
+            entity.Property(e => e.UserAgent).HasMaxLength(500);
+            entity.HasIndex(e => e.LeadId);
+            entity.HasIndex(e => e.OntraportContactId);
+            entity.HasIndex(e => e.Email);
+            entity.HasIndex(e => e.SignedAt);
+        });
+
         modelBuilder.Entity<IdentityRole>().ToTable("Roles");
         modelBuilder.Entity<IdentityUserRole<string>>().ToTable("UserRoles");
         modelBuilder.Entity<IdentityUserClaim<string>>().ToTable("UserClaims");

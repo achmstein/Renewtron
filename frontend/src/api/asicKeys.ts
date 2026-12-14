@@ -105,6 +105,7 @@ export const asicKeysAdminApi = {
     request: AsicKeyRequestDto
     client: { id: string; fullName: string } | null
     sale: { id: string; status: string; syncedAt: string } | null
+    signature: SignedDeclarationDto | null
     letter: { id: string; status: string; receivedAt: string; hasKey: boolean } | null
   }>(`/api/admin/asic-key-requests/${id}`),
   scanAsicKeys: () => apiFetch<{ jobId: string; message: string }>('/api/admin/asic-keys/scan', { method: 'POST' }),
@@ -154,4 +155,19 @@ export const asicKeysAdminApi = {
     apiFetch<{ request: AsicKeyRequestDto }>(`/api/admin/asic-key-requests/for-sale/${saleId}`, { method: 'POST' }),
   recordAsicKeyRequestOutcome: (id: string, body: { referenceNumber: string; note: string }) =>
     apiFetch<AsicKeyRequestDto>(`/api/admin/asic-key-requests/${id}/outcome`, { method: 'POST', body: JSON.stringify(body) }),
+}
+
+/** The declaration a client signed straight after paying, with their drawn signature. */
+export interface SignedDeclarationDto {
+  id: string
+  signedAt: string
+  source: string
+  fullName: string
+  email: string | null
+  abn: string | null
+  businessNames: string[]
+  declaration: string[]
+  /** A transparent PNG as a data: URL — the image staff sign ASIC's pages with. */
+  signatureDataUrl: string
+  ipAddress: string | null
 }

@@ -32,6 +32,12 @@ export type WelcomeResponse =
   | { status: 'ready'; url: string }
   | { status: 'waiting' | 'signIn'; loginUrl?: string | null }
 
+/**
+ * The declaration signed straight after paying. "waiting": Ontraport hasn't recorded the
+ * payment yet, send it again shortly; "closed": no recent payment to sign for (move on).
+ */
+export type SignResponse = { status: 'signed' | 'waiting' | 'closed' }
+
 export interface CheckResponse {
   outcome: 'RenewalAvailable' | 'NotDueForRenewal' | 'RenewalInProgress' | 'NoBusinessNames'
   message?: string
@@ -68,6 +74,9 @@ export const wizardApi = {
   getLead: (id: string) => apiFetch<LeadDto>(`/api/leads/${id}`),
   welcome: (contactId: string) =>
     apiFetch<WelcomeResponse>('/api/welcome', { method: 'POST', body: JSON.stringify({ contactId }) }),
+  signDeclaration: () => apiFetch<{ points: string[] }>('/api/sign/declaration'),
+  sign: (input: { leadId?: string; contactId?: string; signature: string }) =>
+    apiFetch<SignResponse>('/api/sign', { method: 'POST', body: JSON.stringify(input) }),
   /** Starts ASIC's search for this ABN early; the answer is reused by the check step. */
   prefetchSearch: (abn: string) => apiFetch<void>('/api/search/prefetch', { method: 'POST', body: JSON.stringify({ abn }) }),
   checkLead: (id: string) => apiFetch<CheckResponse>(`/api/leads/${id}/check`, { method: 'POST' }),

@@ -2,12 +2,16 @@ import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { api } from '../api/client'
 import GridBackground from '../components/GridBackground'
+import SignStep from '../wizard/SignStep'
 
 /*
  * After paying on an Ontraport order form, the form sends the customer here
  * (/welcome?cid=[Contact ID]). We ask the server every few seconds until Ontraport has recorded
  * the payment, then send them straight into the Business Portal, signed in. If that can't happen
  * (the link was already used, or it took too long), they get the portal's sign-in page instead.
+ *
+ * Before the portal they sign ASIC's declaration (ASIC won't send us their ASIC key without it).
+ * The asking above carries on while they sign, so the link is usually ready when they finish.
  */
 
 const ASK_EVERY_MS = 3000
@@ -24,10 +28,34 @@ function contactIdFrom(params: URLSearchParams): string {
 
 type View = { kind: 'working' } | { kind: 'signIn'; loginUrl: string | null }
 
+/** Sends the signature, asking again while Ontraport records the payment. */
+async function sendSignature(contactId: string, signature: string) {
+  const startedAt = Date.now()
+  for (;;) {
+    const r = await api.sign({ contactId, signature })
+    if (r.status !== 'waiting') return
+    if (Date.now() - startedAt >= GIVE_UP_AFTER_MS)
+      throw new Error('We couldn’t confirm your payment yet. Please try again in a moment.')
+    await new Promise((resolve) => window.setTimeout(resolve, ASK_EVERY_MS))
+  }
+}
+
 export default function WelcomePage() {
   const [params] = useSearchParams()
   const contactId = contactIdFrom(params)
   const [view, setView] = useState<View>(contactId ? { kind: 'working' } : { kind: 'signIn', loginUrl: null })
+  // Signed once per contact on this device: a reload goes straight on.
+  const signedKey = `renewtron:signed:contact:${contactId}`
+  const [signed, setSigned] = useState(() => !contactId || sessionStorage.getItem(signedKey) === '1')
+  const [readyUrl, setReadyUrl] = useState<string | null>(null)
+  const finishSigning = () => {
+    try { sessionStorage.setItem(signedKey, '1') } catch { /* private mode */ }
+    setSigned(true)
+  }
+
+  useEffect(() => {
+    if (signed && readyUrl) window.location.replace(readyUrl)
+  }, [signed, readyUrl])
 
   useEffect(() => {
     if (!contactId) return
@@ -39,7 +67,7 @@ export default function WelcomePage() {
       try {
         const r = await api.welcome(contactId)
         if (stop) return
-        if (r.status === 'ready') { window.location.replace(r.url); return }
+        if (r.status === 'ready') { setReadyUrl(r.url); return }
         loginUrl = r.loginUrl ?? loginUrl
         if (r.status === 'signIn') { setView({ kind: 'signIn', loginUrl }); return }
       } catch {
@@ -53,6 +81,10 @@ export default function WelcomePage() {
     return () => { stop = true; window.clearTimeout(timer) }
   }, [contactId])
 
+  if (!signed) {
+    return <SignStep names={[]} send={(signature) => sendSignature(contactId, signature)} onDone={finishSigning} />
+  }
+
   return (
     <div className="relative isolate flex-1 overflow-auto">
       <GridBackground />
@@ -65,7 +97,7 @@ export default function WelcomePage() {
           </div>
           <h1 className="mt-4 text-2xl font-bold tracking-tight text-gray-900">Thank you for your payment</h1>
 
-          {view.kind === 'working' ? (
+          {view.kind === 'working' || readyUrl ? (
             <>
               <p className="mt-3 text-base text-gray-600">We’re setting up your account. This only takes a moment.</p>
               <svg className="mx-auto mt-6 h-8 w-8 animate-spin text-brand" fill="none" viewBox="0 0 24 24" aria-label="Setting up your account">

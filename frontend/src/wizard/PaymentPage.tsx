@@ -165,7 +165,7 @@ export default function PaymentPage() {
                       waitUntilVerified={waitUntilVerified}
                       cardholderDefault={getPrefill().fullName}
                       onComplete={(renewalIds, portalSignInUrl) =>
-                        navigate(`/confirmation/${leadId}?ids=${renewalIds.join(',')}`, { state: { portalSignInUrl } })}
+                        navigate(`/confirmation/${leadId}?ids=${renewalIds.join(',')}`, { state: { portalSignInUrl, justPaid: true } })}
                     />
                   </Elements>
                 ) : stripePromise ? null : (

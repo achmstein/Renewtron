@@ -3,6 +3,7 @@ import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { api, type LeadDto, type RenewalStatusItem } from '../api/client'
 import GridBackground from '../components/GridBackground'
 import PortalHandoff from './PortalHandoff'
+import SignStep from './SignStep'
 import UserDetailsSummary from '../components/UserDetailsSummary'
 import { getPrefill } from '../lib/prefill'
 import { loadSiteConfig } from '../lib/siteConfig'
@@ -26,7 +27,17 @@ export default function ConfirmationPage() {
   // Straight after payment the server hands back a one-click portal sign-in link: the
   // customer goes straight into the portal (their account and names are set up there).
   const location = useLocation()
-  const signInUrl = (location.state as { portalSignInUrl?: string | null } | null)?.portalSignInUrl ?? null
+  const navState = location.state as { portalSignInUrl?: string | null; justPaid?: boolean } | null
+  const signInUrl = navState?.portalSignInUrl ?? null
+
+  // Straight after paying, the customer signs ASIC's declaration before anything else (ASIC
+  // won't send us their ASIC key without it). Once per payment: a reload doesn't ask again.
+  const signedKey = `renewtron:signed:${leadId}`
+  const [signing, setSigning] = useState(() => navState?.justPaid === true && !!leadId && sessionStorage.getItem(signedKey) !== '1')
+  const finishSigning = () => {
+    try { sessionStorage.setItem(signedKey, '1') } catch { /* private mode: it just asks again on reload */ }
+    setSigning(false)
+  }
 
   useEffect(() => {
     if (getPrefill().source.toLowerCase() !== 'portal') return
@@ -91,11 +102,21 @@ export default function ConfirmationPage() {
   // starts once the names are in (and the conversion above recorded); Continue skips it.
   const [secondsLeft, setSecondsLeft] = useState(REDIRECT_AFTER_SECONDS)
   useEffect(() => {
-    if (!signInUrl || loading) return
+    if (!signInUrl || loading || signing) return
     if (secondsLeft <= 0) { window.location.replace(signInUrl); return }
     const t = window.setTimeout(() => setSecondsLeft((s) => s - 1), 1000)
     return () => window.clearTimeout(t)
-  }, [signInUrl, loading, secondsLeft])
+  }, [signInUrl, loading, signing, secondsLeft])
+
+  if (signing && leadId) {
+    return (
+      <SignStep
+        names={renewals.map((r) => r.businessName).filter(Boolean)}
+        send={async (signature) => { await api.sign({ leadId, signature }) }}
+        onDone={finishSigning}
+      />
+    )
+  }
 
   if (signInUrl) {
     return (

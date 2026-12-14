@@ -181,8 +181,8 @@ public sealed class AsicKeyRequestsModule : ICarterModule
         });
 
         // Puts a row back in the queue (a failed one, or one a person took and gave up on).
-        // One request as its record page shows it: the request, whose it is, the sale behind it
-        // and the key letter that answered it.
+        // One request as its record page shows it: the request, whose it is, the sale behind it,
+        // the key letter that answered it and the declaration the client signed.
         group.MapGet("/{id:guid}", async (Guid id, ApplicationDbContext db, IOptionsMonitor<AsicKeyRequestSettings> settings) =>
         {
             var r = await db.AsicKeyRequests.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id);
@@ -196,7 +196,9 @@ public sealed class AsicKeyRequestsModule : ICarterModule
                 ? await db.AsicKeyNotifications.AsNoTracking().Where(n => n.Id == letterId)
                     .Select(n => new { id = n.Id, status = n.Status.ToString(), receivedAt = n.ReceivedAt, hasKey = n.AsicKey != null }).FirstOrDefaultAsync()
                 : null;
-            return Results.Ok(new { request = ToDetail(r, settings.CurrentValue), client, sale, letter });
+            // The declaration the client signed after paying: what staff sign ASIC's pages with.
+            var signature = await SignatureService.FindForAsync(db, r.OntraportContactId, r.Email);
+            return Results.Ok(new { request = ToDetail(r, settings.CurrentValue), client, sale, letter, signature });
         });
 
         group.MapPost("/{id:guid}/requeue", async (Guid id, ApplicationDbContext db, IOptionsMonitor<AsicKeyRequestSettings> settings) =>

@@ -174,6 +174,7 @@ builder.Services.AddHttpClient<IAsicKeyInboxService, AsicKeyInboxService>(client
 
 // Outbound ASIC key requests: the queue a person works through on ASIC's enquiry form.
 builder.Services.AddScoped<IAsicKeyRequestService, AsicKeyRequestService>();
+builder.Services.AddScoped<SignatureService>();
 
 // Clients: one record per person with all their business names (Admin → Clients).
 builder.Services.AddSingleton<ClientLinkState>();
@@ -274,6 +275,17 @@ builder.Services.AddRateLimiter(options =>
             _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
             {
                 PermitLimit = 30,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+            }));
+
+    // The declaration signed after paying: a few tries for one payer (an Ontraport one may be
+    // told to send it again while the payment lands), too few to walk contact ids.
+    options.AddPolicy(Renewtron.Modules.SignModule.RateLimitPolicy, ctx =>
+        System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(ClientKey(ctx),
+            _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 20,
                 Window = TimeSpan.FromMinutes(1),
                 QueueLimit = 0,
             }));
