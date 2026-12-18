@@ -127,6 +127,31 @@ public sealed class RenewalOrdersModule : ICarterModule
         group.MapPost("/asic-check", async (IAsicCheckService check, bool dryRun = true, CancellationToken ct = default) =>
             Results.Ok(await check.CheckAllAsync(dryRun, ct)));
 
+        // "Check all at ASIC" on the To fix tab: every renewal there with a due date, checked one by
+        // one in the background (each is a real ASIC session); rows update as ASIC answers. Those
+        // without a due date can't be checked: the answer says how many, for Find due date.
+        group.MapPost("/check-asic-all", async (ApplicationDbContext db, IBackgroundJobClient jobs, string? view = "to-fix", CancellationToken ct = default) =>
+        {
+            if (view != "to-fix") return Results.BadRequest(new { error = "Only the To fix tab can be checked all at once." });
+            var now = DateTime.UtcNow;
+            var inView = await db.RenewalOrders.AsNoTracking().OrdersIn([.. WorkQueues.OrderTryAgain, .. WorkQueues.OrderCheckFirst])
+                .Concat(db.RenewalOrders.AsNoTracking().OrdersStuck(db, now))
+                .Select(o => new { o.Id, o.DueDate, o.Abn, o.PaidAt })
+                .ToListAsync(ct);
+            var ids = inView.Where(o => o.DueDate != null && o.Abn.Length == 11)
+                .OrderBy(o => o.PaidAt).Select(o => o.Id).Distinct().Take(MaxCheckAll).ToList();
+            var withoutDueDate = inView.Count(o => o.DueDate == null);
+            if (ids.Count == 0)
+                return Results.Ok(new { queued = 0, withoutDueDate, message = withoutDueDate > 0
+                    ? $"Nothing to check: {withoutDueDate} have no due date. Use Find due date on those."
+                    : "Nothing to check." });
+
+            jobs.Enqueue<IAsicCheckService>(s => s.CheckManyAsync(ids, CancellationToken.None));
+            var message = $"Checking {Plural(ids.Count)} at ASIC, one at a time. Rows update as ASIC answers.";
+            if (withoutDueDate > 0) message += $" {withoutDueDate} have no due date: use Find due date on those.";
+            return Results.Ok(new { queued = ids.Count, withoutDueDate, message });
+        });
+
         // Asks ASIC about one order now and records what it says.
         group.MapPost("/{id:guid}/check-asic", async (Guid id, IAsicCheckService check, CancellationToken ct) =>
             await check.CheckOneAsync(id, ct) is { } item ? Results.Ok(item) : Results.BadRequest(new { error = "This renewal has no due date or ABN to check." }));
@@ -188,9 +213,24 @@ public sealed class RenewalOrdersModule : ICarterModule
         group.MapPost("/bulk", async (BulkRequest body, ClaimsPrincipal user, ApplicationDbContext db, IBackgroundJobClient jobs,
             IAsicCheckService check, Renewtron.Services.AsicRegistry.IAsicDueDateService dueDates, IRenewalOrderService orders, CancellationToken ct) =>
         {
-            var ids = (body.Ids ?? []).Distinct().ToList();
+            // A whole Today group ("all in this group") rather than the rows on screen: the server
+            // picks them, so the ones Today doesn't show are included. Only for decisions.
+            List<Guid> ids;
+            if (!string.IsNullOrWhiteSpace(body.Queue))
+            {
+                if (body.Action is not ("outcome" or "reopen"))
+                    return Results.BadRequest(new { error = "A whole group can only be marked, not retried or checked." });
+                if (QueueOf(db, body.Queue, DateTime.UtcNow) is not { } queue)
+                    return Results.BadRequest(new { error = "Unknown group." });
+                ids = await queue.Select(o => o.Id).Distinct().ToListAsync(ct);
+                if (ids.Count > MaxBulkGroup) return Results.BadRequest(new { error = $"Up to {MaxBulkGroup} at a time." });
+            }
+            else
+            {
+                ids = (body.Ids ?? []).Distinct().ToList();
+                if (ids.Count > MaxBulk) return Results.BadRequest(new { error = $"Up to {MaxBulk} at a time." });
+            }
             if (ids.Count == 0) return Results.BadRequest(new { error = "Pick the renewals first." });
-            if (ids.Count > MaxBulk) return Results.BadRequest(new { error = $"Up to {MaxBulk} at a time." });
             if (body.Action is "check" or "find-due" && ids.Count > MaxBulkCheck)
                 return Results.BadRequest(new { error = $"ASIC is asked one name at a time: up to {MaxBulkCheck} at once." });
             if (body.Action == "find-due" && !dueDates.IsEnabled)
@@ -250,7 +290,25 @@ public sealed class RenewalOrdersModule : ICarterModule
     }
 
     public const int MaxBulk = 200;
+    /// <summary>A whole group marked at once (outcomes only: no ASIC calls).</summary>
+    public const int MaxBulkGroup = 1000;
+
+    /// <summary>The renewals in a Today group, as Today counts them: retry (with stuck ones), check, refund; or to-fix (retry + check).</summary>
+    private static IQueryable<RenewalOrder>? QueueOf(ApplicationDbContext db, string queue, DateTime now)
+    {
+        var q = db.RenewalOrders;
+        return queue switch
+        {
+            "retry" => q.OrdersIn(WorkQueues.OrderTryAgain).Concat(q.OrdersStuck(db, now)),
+            "check" => q.OrdersIn(WorkQueues.OrderCheckFirst),
+            "refund" => q.OrdersIn(WorkQueues.OrderDecide),
+            "to-fix" => q.OrdersIn([.. WorkQueues.OrderTryAgain, .. WorkQueues.OrderCheckFirst]).Concat(q.OrdersStuck(db, now)),
+            _ => null,
+        };
+    }
     public const int MaxBulkCheck = 25;
+    /// <summary>"Check all at ASIC" asks at most this many per start (the nightly check does 60).</summary>
+    public const int MaxCheckAll = 100;
 
     private static string By(ClaimsPrincipal user) => user.Identity?.Name ?? "admin";
     private static string Plural(int n) => n == 1 ? "1 renewal" : $"{n} renewals";
@@ -269,7 +327,8 @@ public sealed class RenewalOrdersModule : ICarterModule
     public sealed record RefundRequest(string Payment, string? Note);
     public sealed record DueDateRequest(DateOnly DueDate);
     /// <param name="Action">retry, check (ask ASIC), find-due (read the due date from ASIC's register), outcome (with Outcome and Note), or reopen.</param>
-    public sealed record BulkRequest(List<Guid>? Ids, string Action, string? Outcome, string? Note, string? Reference);
+    /// <param name="Queue">Instead of Ids: every renewal in a Today group (retry, check, refund, to-fix). Outcome and reopen only.</param>
+    public sealed record BulkRequest(List<Guid>? Ids, string Action, string? Outcome, string? Note, string? Reference, string? Queue = null);
 
 
     /// <summary>The fields lists and pages show for a paid renewal, with the payer's name.</summary>

@@ -8,7 +8,7 @@ import { ClientName, DueIn, SentenceRow, When } from './_rows'
 import { inSentence, orderStatus, Status } from './_status'
 import { fmtMoney0, fmtMoney2 } from './_utils'
 import { rememberQueue } from './_queue'
-import { OrderActionButtons, OrderActionsProvider, TabGuide } from './_orderActions'
+import { CheckAllAtAsicButton, OrderActionButtons, OrderActionsProvider, TabGuide } from './_orderActions'
 import { DataTable, type DataTableColumn } from '@/components/data-table'
 import { sample } from '@/components/skeleton-samples'
 import { sampleRows, Skeletonizer } from '@/components/skeletonizer'
@@ -209,7 +209,7 @@ export default function RenewalOrders() {
         </div>
       </div>
 
-      <TabGuide view={view} byReason={realData?.byReason} />
+      <TabGuide view={view} byReason={realData?.byReason} action={view === 'to-fix' ? <CheckAllAtAsicButton /> : undefined} />
 
       {layout === 'Table' ? (
         <>

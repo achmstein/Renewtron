@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { CheckCheck, EyeOff, ListChecks } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronRight, CircleCheck, TriangleAlert } from 'lucide-react'
@@ -8,6 +9,8 @@ import type { Meaning } from './_status'
 import { pageClass, RefreshButton } from './_ui'
 import { fmtMoney0 } from './_utils'
 import { LinkButton, WorkRow, workKey } from './_work'
+import { BulkDecideDialog } from './_orderActions'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -189,18 +192,71 @@ export default function Today() {
   )
 }
 
+/** Today groups of paid renewals: these can be ticked and marked renewed elsewhere or ignored, many at once. */
+const MARKABLE: Array<TodayGroup['key']> = ['retry', 'check', 'refund']
+
 function Group({ group, done, tone, open }: { group: TodayGroup; done: Set<string>; tone: Meaning; open: number }) {
   const items = group.items.filter((i) => !done.has(workKey(i)))
   const hidden = group.count - group.items.length
+  const markable = MARKABLE.includes(group.key)
+  const [selecting, setSelecting] = useState(false)
+  // Ticked rows, or the whole group (every one on the server, shown or not).
+  const [ticked, setTicked] = useState<Set<string>>(new Set())
+  const [all, setAll] = useState(false)
+  const [marking, setMarking] = useState<'RenewedElsewhere' | 'Ignored' | null>(null)
+  const orders = items.filter((i) => i.kind === 'order')
+  const chosen = all ? group.count : ticked.size
+  const stop = () => { setSelecting(false); setTicked(new Set()); setAll(false) }
+  const toggle = (id: string) => {
+    setAll(false)
+    setTicked((t) => { const n = new Set(t); if (n.has(id)) n.delete(id); else n.add(id); return n })
+  }
+
   return (
     <Queue
       title={GROUP_TITLES[group.key]}
       count={open}
       total={group.total ? fmtMoney0(group.total) : undefined}
-      action={<GroupAction group={group} />}
+      action={
+        <div className="flex items-center gap-1">
+          {markable && !selecting && orders.length > 0 ? (
+            <Button size="sm" variant="ghost" className="text-muted-foreground" onClick={() => setSelecting(true)}><ListChecks />Select</Button>
+          ) : null}
+          <GroupAction group={group} />
+        </div>
+      }
       tone={tone}
     >
-      {items.map((item) => <WorkRow key={`${item.kind}-${item.id}`} item={item} />)}
+      {selecting ? (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b bg-muted/40 px-4 py-2 text-sm">
+          <label className="flex items-center gap-2">
+            <Checkbox checked={all} onCheckedChange={(v) => { setAll(v === true); setTicked(new Set()) }} />
+            All {group.count.toLocaleString()} in this group{hidden > 0 ? ', shown or not' : ''}
+          </label>
+          <span className="text-muted-foreground tabular-nums">{chosen.toLocaleString()} selected</span>
+          <div className="ml-auto flex items-center gap-2">
+            <Button size="sm" variant="outline" disabled={chosen === 0} onClick={() => setMarking('RenewedElsewhere')}><CheckCheck />Renewed elsewhere</Button>
+            <Button size="sm" variant="outline" disabled={chosen === 0} onClick={() => setMarking('Ignored')}><EyeOff />Ignore</Button>
+            <Button size="sm" variant="ghost" onClick={stop}>Cancel</Button>
+          </div>
+        </div>
+      ) : null}
+      {items.map((item) => selecting && item.kind === 'order' ? (
+        <div key={`${item.kind}-${item.id}`} className="flex items-center gap-1 pl-4">
+          <Checkbox aria-label={`Select ${item.businessName ?? 'renewal'}`} checked={all || ticked.has(item.id)} onCheckedChange={() => toggle(item.id)} />
+          <div className="min-w-0 flex-1"><WorkRow item={item} /></div>
+        </div>
+      ) : <WorkRow key={`${item.kind}-${item.id}`} item={item} />)}
+      {marking ? (
+        <BulkDecideDialog
+          outcome={marking}
+          ids={all ? undefined : [...ticked]}
+          queue={all ? (group.key as 'retry' | 'check' | 'refund') : undefined}
+          count={chosen}
+          onClose={() => setMarking(null)}
+          onDone={stop}
+        />
+      ) : null}
       {hidden > 0 ? (
         <div className="border-t px-4 py-2 text-xs text-muted-foreground">
           Showing the {group.items.length} most urgent of {group.count.toLocaleString()}

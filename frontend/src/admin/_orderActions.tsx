@@ -98,6 +98,7 @@ export const TAB_GUIDE: Record<string, { title: string; reasons: string[]; steps
       <><b>Card declined, bank code not received, or ASIC didn’t answer:</b> <b>Try again</b>.</>,
       <><b>Check payment at ASIC:</b> ASIC may already hold the money. Look first, then mark it renewed elsewhere, or try again.</>,
       <><b>Name not found:</b> correct the name as ASIC shows it, and it goes back in the queue.</>,
+      <><b>Check all at ASIC</b> looks every one up at ASIC in the background: renewed ones close as renewed elsewhere, and the rest say what ASIC shows.</>,
     ],
   },
   decide: {
@@ -130,7 +131,7 @@ export const TAB_GUIDE: Record<string, { title: string; reasons: string[]; steps
 }
 
 /** The box above a problem tab: what it is, how much is waiting, how to clear it. */
-export function TabGuide({ view, byReason }: { view: string; byReason?: Array<{ reason: string; count: number; amount: number }> }) {
+export function TabGuide({ view, byReason, action }: { view: string; byReason?: Array<{ reason: string; count: number; amount: number }>; action?: ReactNode }) {
   const guide = TAB_GUIDE[view]
   if (!guide) return null
   const rows = (byReason ?? []).filter((r) => guide.reasons.includes(r.reason))
@@ -140,7 +141,10 @@ export function TabGuide({ view, byReason }: { view: string; byReason?: Array<{ 
     <Card className="mb-4 gap-2 border-destructive/30 bg-destructive/5 px-4 py-3 sm:px-5">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <h2 className="text-sm font-semibold">{guide.title}</h2>
-        {byReason ? <span className="text-caption text-muted-foreground tabular-nums">{count.toLocaleString()} waiting · {fmtMoney0(amount)} paid</span> : null}
+        <div className="flex items-center gap-3">
+          {byReason ? <span className="text-caption text-muted-foreground tabular-nums">{count.toLocaleString()} waiting · {fmtMoney0(amount)} paid</span> : null}
+          {action}
+        </div>
       </div>
       <ol className="list-decimal space-y-0.5 pl-5 text-sm text-muted-foreground marker:text-muted-foreground/70">
         {guide.steps.map((s, i) => <li key={i}>{s}</li>)}
@@ -285,6 +289,7 @@ const OUTCOMES: Record<string, { label: string; ask: string; placeholder: string
   RenewedElsewhere: { label: 'Renewed elsewhere', ask: 'What shows it was renewed: what ASIC showed, or what the client said. The payment is kept.', placeholder: 'ASIC shows due 3 Mar 2027; renewed by hand…' },
   RegisterAgain: { label: 'Register it again', ask: 'What the client was told. The payment is kept towards the new registration.', placeholder: 'Emailed the client the registration link…' },
   ClientCancelling: { label: 'Client cancelled', ask: 'What the client asked for.', placeholder: 'Client doesn’t want it renewed…' },
+  Ignored: { label: 'Ignore', ask: 'They leave the to-do lists: nothing renews them and nothing chases them. Undo decision on a renewal puts it back.', placeholder: 'Optional: why (old sales, sorted in Ontraport…)' },
 }
 
 function Names({ orders }: { orders: RenewalOrderRow[] }) {
@@ -505,6 +510,88 @@ function SkippedDialog({ skipped, onClose }: { skipped: Skipped | null; onClose:
           </ul>
         </DialogBody>
         <DialogFooter><Button onClick={onClose}>OK</Button></DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/**
+ * "Check all at ASIC" for the To fix tab. ASIC is asked one name at a time in the background,
+ * so this only starts it; the list refreshes a few times while answers come in.
+ */
+export function CheckAllAtAsicButton() {
+  const queryClient = useQueryClient()
+  const start = useMutation({
+    mutationFn: () => api.admin.checkAllRenewalOrdersAtAsic(),
+    onSuccess: (r) => {
+      sileo.success({ title: r.queued > 0 ? 'ASIC check started' : 'Nothing to check', description: r.message })
+      if (r.queued === 0) return
+      // Roughly when answers land: refresh the list now and then while it runs.
+      const refresh = () => void queryClient.invalidateQueries({ predicate: (q) => typeof q.queryKey[0] === 'string' && q.queryKey[0].startsWith('admin-') })
+      for (const minutes of [1, 3, 6, 10]) window.setTimeout(refresh, minutes * 60_000)
+    },
+    onError: (e) => sileo.error({ title: 'Didn’t start', description: e instanceof Error ? e.message : undefined }),
+  })
+  return (
+    <Button size="sm" variant="outline" disabled={start.isPending} onClick={() => start.mutate()}>
+      {start.isPending ? <Loader2 className="animate-spin" /> : <SearchCheck />}
+      Check all at ASIC
+    </Button>
+  )
+}
+
+/**
+ * Marks many renewals at once from the Today page: the ticked ones, or (`queue`) every one in the
+ * group, including those Today doesn't show. Renewed elsewhere needs a note; Ignore doesn't.
+ */
+export function BulkDecideDialog({ outcome, ids, queue, count, onClose, onDone }: {
+  outcome: 'RenewedElsewhere' | 'Ignored'
+  ids?: string[]
+  queue?: 'retry' | 'check' | 'refund' | 'to-fix'
+  count: number
+  onClose: () => void
+  onDone: () => void
+}) {
+  const queryClient = useQueryClient()
+  const [note, setNote] = useState('')
+  const [skipped, setSkipped] = useState<Skipped | null>(null)
+  const spec = OUTCOMES[outcome]
+  const noteNeeded = outcome === 'RenewedElsewhere'
+  const save = useMutation({
+    mutationFn: () => api.admin.bulkRenewalOrders({ ...(queue ? { queue } : { ids }), action: 'outcome', outcome, note: note.trim() || undefined }),
+  })
+  const submit = () => void sileo.promise(save.mutateAsync(), {
+    loading: { title: 'Saving…' },
+    success: (r) => ({ title: r.message }),
+    error: (e) => ({ title: 'Not saved', description: e instanceof Error ? e.message : undefined }),
+  }).then((r) => {
+    void queryClient.invalidateQueries({ predicate: (q) => typeof q.queryKey[0] === 'string' && q.queryKey[0].startsWith('admin-') })
+    onDone()
+    if (r.skipped.length) setSkipped(r.skipped)
+    else onClose()
+  }).catch(() => {})
+
+  if (skipped) return <SkippedDialog skipped={skipped} onClose={onClose} />
+  const what = `${count.toLocaleString()} renewal${count === 1 ? '' : 's'}`
+  return (
+    <Dialog open onOpenChange={(o) => { if (!o && !save.isPending) onClose() }}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{outcome === 'Ignored' ? `Ignore ${what}` : `Renewed elsewhere: ${what}`}</DialogTitle>
+          <DialogDescription>{spec.ask} The same note goes on each.</DialogDescription>
+        </DialogHeader>
+        <DialogBody>
+          <div className="grid gap-1.5">
+            <Label htmlFor="bulk-note">Note</Label>
+            <Textarea id="bulk-note" value={note} onChange={(e) => setNote(e.target.value)} rows={3} autoFocus placeholder={spec.placeholder} />
+          </div>
+        </DialogBody>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose} disabled={save.isPending}>Cancel</Button>
+          <Button onClick={submit} disabled={save.isPending || (noteNeeded && !note.trim())}>
+            {save.isPending ? <Loader2 className="animate-spin" /> : null}{outcome === 'Ignored' ? `Ignore ${count.toLocaleString()}` : `Save for ${count.toLocaleString()}`}
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   )

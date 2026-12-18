@@ -61,9 +61,14 @@ export const renewalOrdersAdminApi = {
   setRenewalOrderDueDate: (id: string, dueDate: string) =>
     apiFetch<{ message: string }>(`/api/admin/renewal-orders/${id}/due-date`, { method: 'POST', body: JSON.stringify({ dueDate }) }),
   /** One action on many renewals; the ones it can't apply to come back with why. */
-  bulkRenewalOrders: (body: { ids: string[]; action: 'retry' | 'check' | 'find-due' | 'outcome' | 'reopen'; outcome?: string; note?: string; reference?: string }) =>
+  /** `queue` instead of `ids`: every renewal in a Today group (retry, check, refund, to-fix), for outcome and reopen. */
+  bulkRenewalOrders: (body: { ids?: string[]; queue?: 'retry' | 'check' | 'refund' | 'to-fix'; action: 'retry' | 'check' | 'find-due' | 'outcome' | 'reopen'; outcome?: string; note?: string; reference?: string }) =>
     apiFetch<{ message: string; done: number; skipped: Array<{ id: string; businessName: string; why: string }> }>(
       '/api/admin/renewal-orders/bulk', { method: 'POST', body: JSON.stringify(body) }),
+  /** "Check all at ASIC" on the To fix tab: starts a background check of every one with a due date. */
+  checkAllRenewalOrdersAtAsic: () =>
+    apiFetch<{ queued: number; withoutDueDate: number; message: string }>(
+      '/api/admin/renewal-orders/check-asic-all?view=to-fix', { method: 'POST' }),
   renewalOrder: (id: string) => apiFetch<{
     order: RenewalOrderRow
     client: { id: string; fullName: string } | null

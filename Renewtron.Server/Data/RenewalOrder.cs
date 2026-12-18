@@ -145,4 +145,9 @@ public enum RenewalOrderReason
     Duplicate = 24,
     /// <summary>Lapsed at ASIC; the client is offered a new registration instead, and the payment kept for it.</summary>
     RegisterAgain = 25,
+    /// <summary>
+    /// Staff chose to take it off the work queues without renewing or refunding it: nothing renews
+    /// it and nothing chases it. "Undo decision" puts it back.
+    /// </summary>
+    Ignored = 26,
 }

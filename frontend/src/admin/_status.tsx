@@ -204,6 +204,7 @@ const ORDER_REASON: Record<string, StatusEntry> = {
   ClientCancelling:    { label: 'Client cancelled',      meaning: 'quiet' },
   Disputed:            { label: 'Disputed',              meaning: 'quiet', hint: 'The payment is disputed with Stripe.' },
   Duplicate:           { label: 'Duplicate',             meaning: 'quiet' },
+  Ignored:             { label: 'Ignored',               meaning: 'quiet', hint: 'Taken off the to-do lists by staff: nothing renews it and nothing chases it. Undo decision puts it back.' },
   Stuck:               { label: 'Stuck',                 meaning: 'action', hint: 'Nothing has happened for over 2 hours.' },
 }
 

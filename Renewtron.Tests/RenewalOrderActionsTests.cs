@@ -71,6 +71,16 @@ public class RenewalOrderActionsTests
     }
 
     [Fact]
+    public void Ignoring_needs_no_note_and_closes_the_renewal()
+    {
+        var (_, order, _) = Seed(RenewalOrderStage.NeedsPerson, RenewalOrderReason.NameNotFound);
+        Assert.True(RenewalOrderActions.Decide(order, RenewalOrderReason.Ignored, null, null, "david").Ok);
+        Assert.Equal(RenewalOrderReason.Ignored, order.Outcome);
+        Assert.Equal("Ignored by david.", order.Evidence);
+        Assert.Equal(RenewalOrderStage.Closed, RenewalOrderProjection.StageOf(RenewalOrderReason.Ignored));
+    }
+
+    [Fact]
     public void Undo_clears_a_decision_and_says_when_there_is_none()
     {
         var (_, order, _) = Seed(RenewalOrderStage.NeedsPerson, RenewalOrderReason.TooLate);

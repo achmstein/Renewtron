@@ -18,6 +18,14 @@ public interface IAsicCheckService
 
     /// <summary>Checks one order now, asking ASIC's renewal page whatever the register says.</summary>
     Task<AsicCheckReport.Item?> CheckOneAsync(Guid orderId, CancellationToken ct, bool refresh = true);
+
+    /// <summary>
+    /// Checks these orders one after another, each as <see cref="CheckOneAsync"/> does (a person
+    /// asked, so ASIC itself is asked), saving each as it goes so the list fills in. Run as a
+    /// background job: every one is a real ASIC session. One checked in the last few minutes is
+    /// skipped, so starting it twice costs nothing.
+    /// </summary>
+    Task<int> CheckManyAsync(List<Guid> orderIds, CancellationToken ct);
 }
 
 public sealed record AsicCheckReport(
@@ -114,6 +122,38 @@ public class AsicCheckService(
         if (refresh) await orders.RefreshQuietlyAsync(ct);
         return new(order.Id, order.BusinessName, finding?.Outcome?.ToString(),
             finding?.Evidence ?? "ASIC didn't answer. Try again later.");
+    }
+
+    /// <summary>How recently an order must have been checked for <see cref="CheckManyAsync"/> to skip it.</summary>
+    public static readonly TimeSpan RecentlyChecked = TimeSpan.FromMinutes(15);
+
+    public async Task<int> CheckManyAsync(List<Guid> orderIds, CancellationToken ct)
+    {
+        var since = DateTime.UtcNow - RecentlyChecked;
+        var recent = await db.RenewalOrders.AsNoTracking()
+            .Where(o => orderIds.Contains(o.Id) && o.AsicCheckedAt != null && o.AsicCheckedAt > since)
+            .Select(o => o.Id)
+            .ToListAsync(ct);
+
+        int asked = 0, failed = 0;
+        foreach (var id in orderIds.Except(recent))
+        {
+            ct.ThrowIfCancellationRequested();
+            try
+            {
+                if (await CheckOneAsync(id, ct, refresh: false) is not null) asked++;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                failed++;
+                logger.LogWarning(ex, "ASIC check (all to fix): order {OrderId} failed", id);
+                db.ChangeTracker.Clear();
+            }
+        }
+        await orders.RefreshAsync(ct);
+        logger.LogInformation("ASIC check (all to fix): {Asked} checked, {Recent} checked recently and skipped, {Failed} failed",
+            asked, recent.Count, failed);
+        return asked;
     }
 
     /// <summary>Unfinished orders with a due date whose outcome, if any, the check set itself.</summary>

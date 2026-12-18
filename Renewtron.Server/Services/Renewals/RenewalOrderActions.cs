@@ -24,18 +24,21 @@ public static class RenewalOrderActions
     [
         RenewalOrderReason.RenewedElsewhere, RenewalOrderReason.Refunded, RenewalOrderReason.RegisterAgain,
         RenewalOrderReason.ClientCancelling, RenewalOrderReason.Disputed, RenewalOrderReason.Duplicate,
+        RenewalOrderReason.Ignored,
     ];
 
     /// <summary>A person's decision on how the order ends, with the note and reference it rests on. Saved by the caller.</summary>
     public static OrderActionResult Decide(RenewalOrder order, RenewalOrderReason outcome, string? note, string? reference, string by)
     {
         if (!PersonOutcomes.Contains(outcome))
-            return OrderActionResult.No("Choose renewed elsewhere, refunded, register again, client cancelled, disputed or duplicate.");
+            return OrderActionResult.No("Choose renewed elsewhere, refunded, register again, client cancelled, disputed, duplicate or ignore.");
         if (order.Stage == RenewalOrderStage.Renewed)
             return OrderActionResult.No("Renewtron renewed this one; it can't be closed another way.");
         if (order.Stage == RenewalOrderStage.Renewing)
             return OrderActionResult.No("It's renewing at ASIC right now. Wait for the run to finish.");
         note = note?.Trim();
+        // Ignoring needs no proof; say who did it, so the renewal's page explains itself.
+        if (outcome == RenewalOrderReason.Ignored && string.IsNullOrEmpty(note)) note = $"Ignored by {by}.";
         var agreeing = order.Outcome == outcome && order.Evidence != null;
         if (string.IsNullOrEmpty(note) && !agreeing)
             return OrderActionResult.No("Say what this rests on (what ASIC showed, or what the client said).");
