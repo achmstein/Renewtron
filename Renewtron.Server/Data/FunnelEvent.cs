@@ -56,6 +56,16 @@ public static class FunnelSteps
     public const string PaymentFailed = "payment_failed";
     public const string RenewalComplete = "renewal_complete";
 
+    // After paying: ASIC's declaration, then the Business Portal. Reached from Renewtron's
+    // checkout, the welcome page after an Ontraport order form, or an emailed signing link
+    // (told apart by Path), so these are reported on their own, never inside the wizard's numbers.
+    public const string SignViewed = "sign_viewed";
+    public const string SignSubmitted = "sign_submitted";
+    public const string SignFailed = "sign_failed";
+    public const string SignSkipped = "sign_skipped";
+    public const string PortalSent = "portal_sent";
+    public const string PortalLoginShown = "portal_login_shown";
+
     /// <summary>
     /// The happy path, in order. The drop-off report walks this list, so a visitor who
     /// reaches step N without reporting step N-1 still counts at N.
@@ -83,8 +93,13 @@ public static class FunnelSteps
         (PaymentFailed, "Payment declined or errored"),
     ];
 
+    /// <summary>The steps after paying. Kept out of the wizard's funnel: an Ontraport buyer reaches
+    /// them without ever seeing the wizard.</summary>
+    public static readonly string[] AfterPayment =
+        [SignViewed, SignSubmitted, SignFailed, SignSkipped, PortalSent, PortalLoginShown];
+
     private static readonly HashSet<string> KnownSteps =
-        [.. Ordered.Select(s => s.Step), .. Exits.Select(s => s.Step)];
+        [.. Ordered.Select(s => s.Step), .. Exits.Select(s => s.Step), .. AfterPayment];
 
     /// <summary>
     /// How far through the flow each step sits. Exits slot in just after the step they

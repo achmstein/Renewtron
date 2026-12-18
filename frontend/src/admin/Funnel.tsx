@@ -77,6 +77,16 @@ const SKELETON: FunnelResponse = {
   stoppedAt: [{ step: 'abn_submitted', label: '', visitors: 2100, rank: 1 }, { step: 'details_submitted', label: '', visitors: 1300, rank: 2 }],
   bySource: ['Google Ads', 'Organic', 'Email', 'Direct'].map((source, i) => ({ source, visitors: 3200 - i * 700, completed: 240 - i * 50, conversionPct: 7.5 - i })),
   daily: Array.from({ length: 30 }, (_, i) => ({ date: sample.daysAgo(30 - i).slice(0, 10), visitors: 240 + ((i * 37) % 90), renewed: 16 + ((i * 7) % 9) })),
+  afterPayment: [
+    { where: 'checkout', label: 'Renewtron checkout', signViewed: 540, signed: 470, signFailed: 12, carriedOnWithoutSigning: 9, leftWithoutSigning: 61, portalSent: 452, portalLoginShown: 0 },
+    { where: 'order_form', label: 'Ontraport order form', signViewed: 310, signed: 262, signFailed: 8, carriedOnWithoutSigning: 5, leftWithoutSigning: 43, portalSent: 240, portalLoginShown: 21 },
+    { where: 'email_link', label: 'Emailed signing link', signViewed: 120, signed: 88, signFailed: 2, carriedOnWithoutSigning: 0, leftWithoutSigning: 32, portalSent: 0, portalLoginShown: 0 },
+  ],
+  portalLinks: [
+    { kind: 'checkout', issued: 470, opened: 450, signedIn: 430, neverOpened: 20, stuckAt: { 'existing-account': 18 } },
+    { kind: 'order_form', issued: 250, opened: 240, signedIn: 228, neverOpened: 10, stuckAt: { 'not-ready': 9 } },
+    { kind: 'email', issued: 0, opened: 140, signedIn: 120, neverOpened: 0, stuckAt: { expired: 12, used: 8 } },
+  ],
   previous: { totalVisitors: 7900, completedVisitors: 570, conversionPct: 7.2 },
 }
 
@@ -114,7 +124,7 @@ export default function Funnel() {
     <div className={pageClass()}>
       <PageHeader
         title="Funnel"
-        subtitle="How far people get through the renewal wizard."
+        subtitle="How far people get through the renewal wizard, and what they do after paying."
         right={
           <>
             <ViewSwitch label="Range" value={days} onChange={setDays} options={RANGES} />
@@ -201,6 +211,8 @@ export default function Funnel() {
             </ol>
           )}
         </Card>
+
+        <AfterPaymentCard rows={data?.afterPayment ?? []} portal={data?.portalLinks ?? null} />
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-5">
           <Card className="lg:col-span-3">
@@ -402,5 +414,131 @@ function SourceList({ rows, active, onPick }: { rows: FunnelResponse['bySource']
         )
       })}
     </ul>
+  )
+}
+
+/**
+ * Between paying and the Business Portal: who signed ASIC's declaration, who left at the sign
+ * page, who was sent on to the portal, and (as the portal reports it) whether its link signed
+ * them in or where it stopped them.
+ */
+type PortalLinks = NonNullable<FunnelResponse['portalLinks']>
+type PortalLink = PortalLinks[number]
+
+/** The portal's answers, worded for staff. */
+const PORTAL_STUCK: Record<string, string> = {
+  'existing-account': 'already had an account, sent to sign in',
+  'not-ready': 'portal account wasn’t ready',
+  expired: 'link had expired',
+  used: 'link already used',
+  invalid: 'link didn’t work',
+}
+
+function AfterPaymentCard({ rows, portal }: { rows: FunnelResponse['afterPayment']; portal: PortalLinks | null }) {
+  const portalOf = (where: string) => portal?.find((p) => p.kind === where)
+  const emailed = portalOf('email')
+  const shown = rows.filter((r) => r.signViewed > 0 || r.portalSent > 0 || r.portalLoginShown > 0 || (portalOf(r.where)?.issued ?? 0) > 0)
+  return (
+    <Card className="gap-0 py-0">
+      <CardHeader className="border-b py-4">
+        <CardTitle>After payment</CardTitle>
+        <CardAction className={LEGEND_SLOT}><Legend items={[{ cls: 'bg-muted-foreground/20', label: 'Reached the sign page' }, { cls: 'bg-link', label: 'Signed' }]} /></CardAction>
+      </CardHeader>
+      {shown.length === 0 && !emailed?.opened ? (
+        <div className="p-6"><EmptyState title="Nobody reached the sign page in this period" message="Recorded from now on, as paid customers sign and go on to the portal." /></div>
+      ) : (
+        <ol className="divide-y">
+          {shown.map((r) => <AfterPaymentRow key={r.where} row={r} portal={portalOf(r.where)} />)}
+          {emailed && emailed.opened > 0 ? <EmailedPortalLinksRow link={emailed} /> : null}
+        </ol>
+      )}
+    </Card>
+  )
+}
+
+/** How the portal link went: signed in, never opened, or where the portal stopped them. */
+function PortalOutcome({ link }: { link: PortalLink }) {
+  return (
+    <>
+      <span><span className="font-medium text-foreground tabular-nums">{link.signedIn.toLocaleString()}</span> signed in to the portal</span>
+      {link.neverOpened > 0 ? (
+        <Badge variant="outline"><span className="tabular-nums">{link.neverOpened.toLocaleString()}</span> never reached the portal</Badge>
+      ) : null}
+      {Object.entries(link.stuckAt).filter(([, n]) => n > 0).map(([reason, n]) => (
+        <Badge key={reason} variant="outline">
+          <span aria-hidden className="size-1.5 rounded-full bg-destructive" />
+          <span className="tabular-nums">{n.toLocaleString()}</span> {PORTAL_STUCK[reason] ?? reason}
+        </Badge>
+      ))}
+    </>
+  )
+}
+
+function EmailedPortalLinksRow({ link }: { link: PortalLink }) {
+  return (
+    <li className="px-4 py-4 sm:px-6">
+      <div className="flex flex-col gap-3 md:flex-row md:items-center md:gap-6">
+        <div className="min-w-0 md:w-56 md:shrink-0">
+          <div className="text-sm font-medium">Portal links in emails</div>
+          <div className="text-caption text-muted-foreground tabular-nums">{link.opened.toLocaleString()} pressed Continue</div>
+        </div>
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 text-caption text-muted-foreground">
+          <PortalOutcome link={link} />
+        </div>
+        <div className="md:w-36 md:shrink-0" />
+      </div>
+    </li>
+  )
+}
+
+function AfterPaymentRow({ row, portal }: { row: FunnelResponse['afterPayment'][number]; portal?: PortalLink }) {
+  const signedPct = pct(row.signed, row.signViewed)
+  const goesToPortal = row.where !== 'email_link'
+  return (
+    <li className="px-4 py-4 sm:px-6">
+      <div className="flex flex-col gap-3 md:flex-row md:items-center md:gap-6">
+        <div className="min-w-0 md:w-56 md:shrink-0">
+          <div className="text-sm font-medium">{row.label}</div>
+          <div className="text-caption text-muted-foreground tabular-nums">{row.signViewed.toLocaleString()} reached the sign page</div>
+        </div>
+
+        <div className="min-w-0 flex-1">
+          <div className="relative h-6 w-full overflow-hidden rounded-md bg-muted" title={`${row.signed.toLocaleString()} of ${row.signViewed.toLocaleString()} signed`}>
+            <div className="absolute inset-y-0 left-0 rounded-md bg-muted-foreground/20" style={{ width: row.signViewed > 0 ? '100%' : '0%' }} />
+            <div className="absolute inset-y-0 left-0 rounded-md bg-link" style={{ width: `${signedPct}%` }} />
+          </div>
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-caption text-muted-foreground">
+            <span><span className="font-medium text-foreground tabular-nums">{row.signed.toLocaleString()}</span> signed ({signedPct}%)</span>
+            {goesToPortal ? (
+              <span><span className="font-medium text-foreground tabular-nums">{row.portalSent.toLocaleString()}</span> sent to the portal</span>
+            ) : null}
+            {goesToPortal && portal ? <PortalOutcome link={portal} /> : null}
+            {row.carriedOnWithoutSigning > 0 ? (
+              <Badge variant="outline"><span className="tabular-nums">{row.carriedOnWithoutSigning.toLocaleString()}</span> went on without signing</Badge>
+            ) : null}
+            {row.signFailed > 0 ? (
+              <Badge variant="outline">
+                <span aria-hidden className="size-1.5 rounded-full bg-destructive" />
+                <span className="tabular-nums">{row.signFailed.toLocaleString()}</span> hit a signing error
+              </Badge>
+            ) : null}
+            {row.portalLoginShown > 0 ? (
+              <Badge variant="outline"><span className="tabular-nums">{row.portalLoginShown.toLocaleString()}</span> couldn’t be signed in, didn’t open the portal</Badge>
+            ) : null}
+          </div>
+        </div>
+
+        <div className="md:w-36 md:shrink-0 md:text-right">
+          {row.leftWithoutSigning > 0 ? (
+            <>
+              <div className="text-sm font-medium tabular-nums">−{row.leftWithoutSigning.toLocaleString()}</div>
+              <div className="text-caption text-muted-foreground">left without signing</div>
+            </>
+          ) : (
+            <div className="text-caption text-muted-foreground">Nobody left unsigned</div>
+          )}
+        </div>
+      </div>
+    </li>
   )
 }

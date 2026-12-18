@@ -28,6 +28,8 @@ public sealed class PartnerModule : ICarterModule
         string? BusinessName, string? Abn, string? Email, string? GivenNames, string? FamilyName,
         string? Phone, string? ExternalReference, string? DateOfBirth = null, string? Address = null);
 
+    public sealed record SignInLinkAttemptsBody(List<PortalSignInLinkService.Attempt>? Attempts);
+
     public void AddRoutes(IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/partner")
@@ -115,6 +117,17 @@ public sealed class PartnerModule : ICarterModule
         });
 
         // ---- ASIC key requests ------------------------------------------------------
+        // ---- sign-in links -----------------------------------------------------------
+        // The portal's report of each one-click sign-in try (sent on its sync run), so the
+        // admin's funnel can show who got into the portal after paying, and why not.
+        group.MapPost("/sign-in-link-attempts", async (SignInLinkAttemptsBody body, ApplicationDbContext db) =>
+        {
+            var attempts = body.Attempts ?? [];
+            if (attempts.Count > 500) return Results.BadRequest(new { error = "At most 500 attempts at a time." });
+            var recorded = await PortalSignInLinkService.RecordAttemptsAsync(db, attempts);
+            return Results.Ok(new { recorded });
+        });
+
         group.MapPost("/asic-key-requests", async (
             AsicKeyRequestBody body, ApplicationDbContext db, IOptionsMonitor<AsicKeyRequestSettings> settings,
             IOptionsMonitor<TestModeSettings> testMode, ILogger<AsicKeyRequestService> logger) =>

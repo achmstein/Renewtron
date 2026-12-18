@@ -23,6 +23,14 @@ export const FunnelStep = {
   PaymentSubmitted: 'payment_submitted',
   PaymentFailed: 'payment_failed',
   RenewalComplete: 'renewal_complete',
+  // After paying (checkout, Ontraport welcome page, or an emailed signing link — the server
+  // tells them apart by path): ASIC's declaration, then the Business Portal.
+  SignViewed: 'sign_viewed',
+  SignSubmitted: 'sign_submitted',
+  SignFailed: 'sign_failed',
+  SignSkipped: 'sign_skipped',
+  PortalSent: 'portal_sent',
+  PortalLoginShown: 'portal_login_shown',
 } as const
 
 export type FunnelStepName = (typeof FunnelStep)[keyof typeof FunnelStep]

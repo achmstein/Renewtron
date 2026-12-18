@@ -24,17 +24,26 @@ public class PortalSettings
     /// <remarks>Marked <c>from=checkout</c>: the confirmation page sends the payer there itself
     /// (no mail scanner ever sees it), so the portal signs them in without asking for a click.</remarks>
     public string? CheckoutSignInUrl(string? email, DateTimeOffset now, DateTime leadCreatedAt) =>
-        CreateSignInUrl(email, now, new DateTimeOffset(DateTime.SpecifyKind(leadCreatedAt, DateTimeKind.Utc))) is { } url
-            ? url + "&from=checkout"
+        CheckoutSignIn(email, now, leadCreatedAt)?.Url;
+
+    /// <summary><see cref="CheckoutSignInUrl"/> with the link's jti, so the caller can record it
+    /// (<see cref="Data.PortalSignInLink"/>) and match the portal's report of how it went.</summary>
+    public (string Url, string Jti)? CheckoutSignIn(string? email, DateTimeOffset now, DateTime leadCreatedAt) =>
+        CreateSignIn(email, now, new DateTimeOffset(DateTime.SpecifyKind(leadCreatedAt, DateTimeKind.Utc))) is { } link
+            ? (link.Url + "&from=checkout", link.Jti)
             : null;
 
-    private string? CreateSignInUrl(string? email, DateTimeOffset now, DateTimeOffset? notAccountBefore)
+    private string? CreateSignInUrl(string? email, DateTimeOffset now, DateTimeOffset? notAccountBefore) =>
+        CreateSignIn(email, now, notAccountBefore)?.Url;
+
+    private (string Url, string Jti)? CreateSignIn(string? email, DateTimeOffset now, DateTimeOffset? notAccountBefore)
     {
         if (string.IsNullOrWhiteSpace(BaseUrl) || string.IsNullOrWhiteSpace(email)
             || string.IsNullOrEmpty(MagicLinkSigningKey) || MagicLinkSigningKey.Length < 32)
             return null;
-        var token = Services.PortalLinks.CreateSignInToken(email, MagicLinkSigningKey, now, Guid.NewGuid(), notAccountBefore);
-        return $"{BaseUrl.Trim().TrimEnd('/')}/auth/link?t={Uri.EscapeDataString(token)}";
+        var jti = Guid.NewGuid();
+        var token = Services.PortalLinks.CreateSignInToken(email, MagicLinkSigningKey, now, jti, notAccountBefore);
+        return ($"{BaseUrl.Trim().TrimEnd('/')}/auth/link?t={Uri.EscapeDataString(token)}", jti.ToString("N"));
     }
 
     /// <summary>The portal's sign-in page, pre-filled with the customer's email; null when unset.</summary>

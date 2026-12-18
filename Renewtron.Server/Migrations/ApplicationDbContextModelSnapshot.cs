@@ -1630,6 +1630,57 @@ namespace Renewtron.Migrations
                     b.ToTable("OutboundMessages");
                 });
 
+            modelBuilder.Entity("Renewtron.Data.PortalSignInLink", b =>
+                {
+                    b.Property<string>("Jti")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("FirstTriedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("IssuedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<string>("LastOutcome")
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<DateTime?>("LastTriedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("LeadId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("OntraportContactId")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTime?>("SignedInAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Jti");
+
+                    b.HasIndex("FirstTriedAt");
+
+                    b.HasIndex("IssuedAt");
+
+                    b.HasIndex("LeadId");
+
+                    b.ToTable("PortalSignInLinks");
+                });
+
             modelBuilder.Entity("Renewtron.Data.RegisteredBusinessName", b =>
                 {
                     b.Property<long>("Id")

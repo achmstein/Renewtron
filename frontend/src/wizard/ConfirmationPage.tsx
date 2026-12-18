@@ -101,17 +101,28 @@ export default function ConfirmationPage() {
   // the new account from this purchase, so the sign-in link lands straight in. The countdown
   // starts once the names are in (and the conversion above recorded); Continue skips it.
   const [secondsLeft, setSecondsLeft] = useState(REDIRECT_AFTER_SECONDS)
+  const sentToPortal = useRef(false)
+  const goToPortal = (how: string) => {
+    if (!signInUrl) return
+    if (!sentToPortal.current) {
+      sentToPortal.current = true
+      trackStep(FunnelStep.PortalSent, { leadId, abn: lead?.abn, detail: how })
+    }
+    window.location.replace(signInUrl)
+  }
   useEffect(() => {
     if (!signInUrl || loading || signing) return
-    if (secondsLeft <= 0) { window.location.replace(signInUrl); return }
+    if (secondsLeft <= 0) { goToPortal('Redirected after the countdown'); return }
     const t = window.setTimeout(() => setSecondsLeft((s) => s - 1), 1000)
     return () => window.clearTimeout(t)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [signInUrl, loading, signing, secondsLeft])
 
   if (signing && leadId) {
     return (
       <SignStep
         names={renewals.map((r) => r.businessName).filter(Boolean)}
+        leadId={leadId}
         send={async (signature) => { await api.sign({ leadId, signature }) }}
         onDone={finishSigning}
       />
@@ -124,6 +135,7 @@ export default function ConfirmationPage() {
         names={renewals.map((r) => r.businessName).filter(Boolean)}
         secondsLeft={loading ? null : secondsLeft}
         signInUrl={signInUrl}
+        onGo={() => goToPortal('Pressed Continue')}
       />
     )
   }

@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api } from '../api/client'
 import GridBackground from '../components/GridBackground'
 import SignaturePad from '../components/SignaturePad'
+import { FunnelStep, trackStep } from '../lib/tracking'
 
 type Props = {
   /** The names paid for, when the page knows them (Renewtron's checkout); empty otherwise. */
@@ -12,6 +13,8 @@ type Props = {
   onDone: () => void
   /** From a signing link rather than straight after paying: no "Payment received". */
   fromLink?: boolean
+  /** The paid visit, when there is one, so the funnel can join the steps to it. */
+  leadId?: string
 }
 
 /**
@@ -19,12 +22,25 @@ type Props = {
  * ASIC key to us for a holder who hasn't signed anything, so the customer signs ASIC's
  * declaration here and staff sign ASIC's pages with it.
  */
-export default function SignStep({ names, send, onDone, fromLink }: Props) {
+export default function SignStep({ names, send, onDone, fromLink, leadId }: Props) {
   const [points, setPoints] = useState<string[] | null>(null)
   const [signature, setSignature] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
   const [failures, setFailures] = useState(0)
+
+  // Reached the sign page: once per mount (StrictMode mounts twice in development).
+  const trackedView = useRef(false)
+  useEffect(() => {
+    if (trackedView.current) return
+    trackedView.current = true
+    trackStep(FunnelStep.SignViewed, { leadId })
+  }, [leadId])
+
+  const skip = () => {
+    trackStep(FunnelStep.SignSkipped, { leadId })
+    onDone()
+  }
 
   useEffect(() => {
     let active = true
@@ -33,10 +49,15 @@ export default function SignStep({ names, send, onDone, fromLink }: Props) {
       .catch(() => {
         if (!active) return
         if (attempt < 3) window.setTimeout(() => void load(attempt + 1), 1500)
-        else { setPoints([]); setFailures(1); setError('We couldn’t load this page. Please continue to your portal.') }
+        else {
+          setPoints([]); setFailures(1); setError('We couldn’t load this page. Please continue to your portal.')
+          trackStep(FunnelStep.SignFailed, { leadId, detail: 'The declaration didn’t load' })
+        }
       })
     void load(1)
     return () => { active = false }
+  // Loads once; leadId only labels the failure it reports.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const submit = async (e: React.FormEvent) => {
@@ -46,10 +67,13 @@ export default function SignStep({ names, send, onDone, fromLink }: Props) {
     setSending(true)
     try {
       await send(signature)
+      trackStep(FunnelStep.SignSubmitted, { leadId })
       onDone()
     } catch (err) {
       setFailures((n) => n + 1)
-      setError(err instanceof Error && err.message ? err.message : 'Your signature didn’t go through. Please try again.')
+      const message = err instanceof Error && err.message ? err.message : 'Your signature didn’t go through. Please try again.'
+      setError(message)
+      trackStep(FunnelStep.SignFailed, { leadId, detail: message })
     } finally {
       setSending(false)
     }
@@ -117,7 +141,7 @@ export default function SignStep({ names, send, onDone, fromLink }: Props) {
 
           {/* A paid customer is never stuck here: after a failure they can carry on, and we follow up. */}
           {failures > 0 && !fromLink ? (
-            <button type="button" onClick={onDone} className="mt-3 block w-full text-center text-sm font-medium text-gray-600 hover:text-gray-900">
+            <button type="button" onClick={skip} className="mt-3 block w-full text-center text-sm font-medium text-gray-600 hover:text-gray-900">
               Continue to my portal
             </button>
           ) : null}

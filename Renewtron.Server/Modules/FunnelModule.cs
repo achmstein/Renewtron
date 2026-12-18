@@ -51,6 +51,111 @@ public sealed class FunnelModule : ICarterModule
         return trimmed.Length <= max ? trimmed : trimmed[..max];
     }
 
+    public record AfterPaymentRow(
+        string Where,
+        string Label,
+        int SignViewed,
+        int Signed,
+        int SignFailed,
+        int CarriedOnWithoutSigning,
+        int LeftWithoutSigning,
+        int PortalSent,
+        int PortalLoginShown);
+
+    private static readonly string[] AfterPaymentSteps = FunnelSteps.AfterPayment;
+
+    /// <summary>Where someone met the sign page, from the page it was on.</summary>
+    private static readonly (string Where, string Label, string PathPrefix)[] AfterPaymentPlaces =
+    [
+        ("checkout", "Renewtron checkout", "/confirmation"),
+        ("order_form", "Ontraport order form", "/welcome"),
+        ("email_link", "Emailed signing link", "/sign"),
+    ];
+
+    /// <summary>
+    /// What paid customers did between paying and the Business Portal, per place, counted in
+    /// people. "Left without signing" is everyone who saw the sign page and neither signed nor
+    /// carried on. The portal can't be followed further: whether they then signed in there is
+    /// the portal's to know.
+    /// </summary>
+    public static async Task<List<AfterPaymentRow>> AfterPaymentReport(IQueryable<FunnelEvent> events)
+    {
+        var rows = await events
+            .Where(e => AfterPaymentSteps.Contains(e.Step))
+            .Select(e => new { e.VisitorId, e.Step, e.Path })
+            .Distinct()
+            .ToListAsync();
+
+        string? PlaceOf(string? path) => path is null ? null
+            : AfterPaymentPlaces.FirstOrDefault(p => path.StartsWith(p.PathPrefix, StringComparison.OrdinalIgnoreCase)).Where;
+
+        var byPlace = rows
+            .Select(r => new { r.VisitorId, r.Step, Where = PlaceOf(r.Path) })
+            .Where(r => r.Where is not null)
+            .ToList();
+
+        return AfterPaymentPlaces.Select(p =>
+        {
+            var here = byPlace.Where(r => r.Where == p.Where).ToList();
+            HashSet<string> Who(string step) => here.Where(r => r.Step == step).Select(r => r.VisitorId).ToHashSet();
+            var viewed = Who(FunnelSteps.SignViewed);
+            var signed = Who(FunnelSteps.SignSubmitted);
+            var skipped = Who(FunnelSteps.SignSkipped);
+            var failed = Who(FunnelSteps.SignFailed);
+            var portal = Who(FunnelSteps.PortalSent);
+            var loginShown = Who(FunnelSteps.PortalLoginShown);
+            return new AfterPaymentRow(
+                p.Where,
+                p.Label,
+                SignViewed: viewed.Count,
+                Signed: signed.Count,
+                SignFailed: failed.Count,
+                CarriedOnWithoutSigning: skipped.Count(v => !signed.Contains(v)),
+                LeftWithoutSigning: viewed.Count(v => !signed.Contains(v) && !skipped.Contains(v)),
+                PortalSent: portal.Count,
+                PortalLoginShown: loginShown.Count(v => !portal.Contains(v)));
+        }).ToList();
+    }
+
+    public record PortalLinkRow(
+        string Kind,
+        int Issued,
+        int Opened,
+        int SignedIn,
+        int NeverOpened,
+        Dictionary<string, int> StuckAt);
+
+    /// <summary>
+    /// Portal sign-in links in [from, to) by kind: handed out (checkout, welcome page; emailed
+    /// ones only count once tried), opened, signed in, and for everyone else the portal's last
+    /// answer ("existing-account", "expired", ...). Outcomes arrive on the portal's sync run, so
+    /// the last few minutes are always behind.
+    /// </summary>
+    public static async Task<List<PortalLinkRow>> PortalLinkReport(ApplicationDbContext db, DateTime from, DateTime to)
+    {
+        var links = await db.PortalSignInLinks.AsNoTracking()
+            .Where(l => (l.IssuedAt ?? l.FirstTriedAt) >= from && (l.IssuedAt ?? l.FirstTriedAt) < to)
+            .Select(l => new { l.Kind, l.IssuedAt, l.FirstTriedAt, l.SignedInAt, l.LastOutcome })
+            .ToListAsync();
+
+        return new[] { PortalSignInLinkKinds.Checkout, PortalSignInLinkKinds.OrderForm, PortalSignInLinkKinds.Email }
+            .Select(kind =>
+            {
+                var here = links.Where(l => l.Kind == kind).ToList();
+                return new PortalLinkRow(
+                    kind,
+                    Issued: here.Count(l => l.IssuedAt != null),
+                    Opened: here.Count(l => l.FirstTriedAt != null),
+                    SignedIn: here.Count(l => l.SignedInAt != null),
+                    NeverOpened: here.Count(l => l.FirstTriedAt == null),
+                    StuckAt: here
+                        .Where(l => l.SignedInAt == null && l.LastOutcome != null)
+                        .GroupBy(l => l.LastOutcome!)
+                        .ToDictionary(g => g.Key, g => g.Count()));
+            })
+            .ToList();
+    }
+
     public void AddRoutes(IEndpointRouteBuilder app)
     {
         app.MapPost("/api/track", async (
@@ -115,8 +220,10 @@ public sealed class FunnelModule : ICarterModule
             var from = dateFrom?.ToUniversalTime() ?? now.AddDays(-30);
             var to = dateTo?.Date.AddDays(1).ToUniversalTime() ?? now.AddDays(1);
 
-            var query = OfSource(db.FunnelEvents.AsNoTracking().Where(e => e.CreatedAt >= from && e.CreatedAt < to),
+            var all = OfSource(db.FunnelEvents.AsNoTracking().Where(e => e.CreatedAt >= from && e.CreatedAt < to),
                 db, source, from, to);
+            // The wizard's numbers: what happens after paying is reported apart (afterPayment below).
+            var query = all.Where(e => !AfterPaymentSteps.Contains(e.Step));
 
             // One row per visitor per step — everything below is counted off people, not hits.
             var reached = await query
@@ -237,7 +344,11 @@ public sealed class FunnelModule : ICarterModule
             // The same headline numbers for the window just before this one, for "vs previous period".
             var span = (to > now ? now : to) - from;
             var previousQuery = OfSource(db.FunnelEvents.AsNoTracking().Where(e => e.CreatedAt >= from - span && e.CreatedAt < from),
-                db, source, from - span, from);
+                db, source, from - span, from).Where(e => !AfterPaymentSteps.Contains(e.Step));
+
+            var afterPayment = await AfterPaymentReport(all);
+            // Links carry no traffic source, so these are shown only for all sources.
+            var portalLinks = string.IsNullOrWhiteSpace(source) ? await PortalLinkReport(db, from, to) : null;
             var previousVisitors = await previousQuery.Select(e => e.VisitorId).Distinct().CountAsync();
             var previousCompleted = await previousQuery.Where(e => e.Step == FunnelSteps.RenewalComplete).Select(e => e.VisitorId).Distinct().CountAsync();
 
@@ -251,6 +362,8 @@ public sealed class FunnelModule : ICarterModule
                 stoppedAt,
                 bySource,
                 daily,
+                afterPayment,
+                portalLinks,
                 previous = new
                 {
                     totalVisitors = previousVisitors,

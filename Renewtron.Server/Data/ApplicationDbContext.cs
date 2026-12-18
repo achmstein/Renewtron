@@ -27,6 +27,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<ClientAbn> ClientAbns { get; set; }
     public DbSet<ClientBusinessName> ClientBusinessNames { get; set; }
     public DbSet<AsicPortalLink> AsicPortalLinks { get; set; }
+    public DbSet<PortalSignInLink> PortalSignInLinks { get; set; }
     public DbSet<BusinessNameRegistration> BusinessNameRegistrations { get; set; }
     public DbSet<EmailTemplate> EmailTemplates { get; set; }
     public DbSet<EmailTemplateVersion> EmailTemplateVersions { get; set; }
@@ -435,6 +436,18 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
         modelBuilder.Entity<AsicKeyRequest>().HasIndex(e => e.ClientId);
         modelBuilder.Entity<AsicKeyNotification>().HasOne<ClientBusinessName>().WithMany().HasForeignKey(e => e.ClientBusinessNameId).OnDelete(DeleteBehavior.NoAction);
         modelBuilder.Entity<AsicKeyNotification>().HasIndex(e => e.ClientBusinessNameId);
+        modelBuilder.Entity<PortalSignInLink>(entity =>
+        {
+            entity.HasKey(e => e.Jti);
+            entity.Property(e => e.Jti).HasMaxLength(64).IsUnicode(false);
+            entity.Property(e => e.Kind).IsRequired().HasMaxLength(20).IsUnicode(false);
+            entity.Property(e => e.OntraportContactId).HasMaxLength(20);
+            entity.Property(e => e.LastOutcome).HasMaxLength(20).IsUnicode(false);
+            entity.HasIndex(e => e.IssuedAt);
+            entity.HasIndex(e => e.FirstTriedAt);
+            entity.HasIndex(e => e.LeadId);
+        });
+
         modelBuilder.Entity<AsicPortalLink>(entity =>
         {
             entity.HasKey(e => e.Id);

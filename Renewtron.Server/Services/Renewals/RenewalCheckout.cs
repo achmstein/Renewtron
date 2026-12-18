@@ -114,7 +114,7 @@ public sealed class RenewalCheckout(
 
         var renewalIds = await RecordPaidAsync(lead, searchResults, request.RenewalYears, pricePer,
             confirm.PaymentIntentId!, request.CardholderName, confirm.Card);
-        return new CheckoutOutcome.Paid(renewalIds, total, SignInUrl(lead));
+        return new CheckoutOutcome.Paid(renewalIds, total, await SignInUrlAsync(lead));
     }
 
     /// <summary>
@@ -154,11 +154,11 @@ public sealed class RenewalCheckout(
             .Where(p => p.PaymentIntentId == intent.PaymentIntentId)
             .Select(p => p.RenewalRequestId)
             .ToListAsync();
-        if (alreadyRecorded.Count > 0) return new CheckoutOutcome.Paid(alreadyRecorded, total, SignInUrl(lead));
+        if (alreadyRecorded.Count > 0) return new CheckoutOutcome.Paid(alreadyRecorded, total, await SignInUrlAsync(lead));
 
         var renewalIds = await RecordPaidAsync(lead, searchResults, request.RenewalYears, pricePer,
             intent.PaymentIntentId, request.CardholderName, intent.Card);
-        return new CheckoutOutcome.Paid(renewalIds, total, SignInUrl(lead));
+        return new CheckoutOutcome.Paid(renewalIds, total, await SignInUrlAsync(lead));
     }
 
     private static CheckoutOutcome.Refused? ValidateShape(int renewalYears, Guid[] searchResultIds)
@@ -183,9 +183,14 @@ public sealed class RenewalCheckout(
             .OrderBy(sr => sr.Id)
             .ToListAsync();
 
-    private string? SignInUrl(Lead lead) =>
-        // Signs the customer straight into the Business Portal from the confirmation page.
-        portal.Value.CheckoutSignInUrl(lead.Email, DateTimeOffset.UtcNow, lead.CreatedAt);
+    /// <summary>Signs the customer straight into the Business Portal from the confirmation page.
+    /// The link is recorded so the admin can see whether it got them in (the portal reports back).</summary>
+    private async Task<string?> SignInUrlAsync(Lead lead)
+    {
+        if (portal.Value.CheckoutSignIn(lead.Email, DateTimeOffset.UtcNow, lead.CreatedAt) is not { } link) return null;
+        await PortalSignInLinkService.RecordIssuedAsync(db, link.Jti, PortalSignInLinkKinds.Checkout, leadId: lead.Id);
+        return link.Url;
+    }
 
     /// <summary>Stable fingerprint of a set of search-result ids, order-independent.</summary>
     public static string IdsHash(IEnumerable<Guid> ids) =>

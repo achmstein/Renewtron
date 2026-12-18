@@ -63,8 +63,8 @@ public sealed class WelcomeModule : ICarterModule
             var sale = await ontraport.SyncContactAsync(contactId);
             if (sale is null) return Results.Ok(new { status = "waiting", loginUrl });
 
-            var url = portal.Value.CheckoutSignInUrl(sale.Email, DateTimeOffset.UtcNow, paidAt.Value - ClockSlack);
-            if (url is null) return Results.Ok(SignIn("portal sign-in links aren't set up"));
+            var link = portal.Value.CheckoutSignIn(sale.Email, DateTimeOffset.UtcNow, paidAt.Value - ClockSlack);
+            if (link is null) return Results.Ok(SignIn("portal sign-in links aren't set up"));
 
             // Claimed in one statement, so two requests at the same moment can't both get a link.
             var claimed = await db.OntraportSales
@@ -72,8 +72,9 @@ public sealed class WelcomeModule : ICarterModule
                 .ExecuteUpdateAsync(u => u.SetProperty(s => s.PortalLinkIssuedAt, now));
             if (claimed == 0) return Results.Ok(SignIn("link already handed out"));
 
+            await PortalSignInLinkService.RecordIssuedAsync(db, link.Value.Jti, PortalSignInLinkKinds.OrderForm, contactId: contactId);
             logger.LogInformation("Welcome page signed Ontraport contact {ContactId} into the portal (paid {PaidAt:u})", contactId, paidAt);
-            return Results.Ok(new { status = "ready", url });
+            return Results.Ok(new { status = "ready", url = link.Value.Url });
         }).WithTags("Wizard").RequireRateLimiting(RateLimitPolicy);
     }
 }

@@ -19,6 +19,32 @@ export interface FunnelResponse {
   bySource: Array<{ source: string; visitors: number; completed: number; conversionPct: number }>
   /** One point per day of the selected range (max 90). */
   daily: Array<{ date: string; visitors: number; renewed: number }>
+  /** Between paying and the Business Portal, per place the sign page was met. People, not hits. */
+  afterPayment: Array<{
+    where: 'checkout' | 'order_form' | 'email_link'
+    label: string
+    signViewed: number
+    signed: number
+    signFailed: number
+    carriedOnWithoutSigning: number
+    leftWithoutSigning: number
+    portalSent: number
+    /** Couldn't be signed in for them, and didn't press the portal's sign-in button either. */
+    portalLoginShown: number
+  }>
+  /**
+   * Portal sign-in links by kind and how they went, as the portal reports them on its sync run.
+   * Null when a source is picked (links carry no source).
+   */
+  portalLinks: Array<{
+    kind: 'checkout' | 'order_form' | 'email'
+    issued: number
+    opened: number
+    signedIn: number
+    neverOpened: number
+    /** The portal's last answer for links that didn't sign anyone in, e.g. "existing-account". */
+    stuckAt: Record<string, number>
+  }> | null
   /** The same headline numbers for the equally long window just before. */
   previous: { totalVisitors: number; completedVisitors: number; conversionPct: number }
 }

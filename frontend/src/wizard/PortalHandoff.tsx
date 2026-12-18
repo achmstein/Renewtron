@@ -6,13 +6,15 @@ type Props = {
   /** Seconds until the portal; null while the countdown hasn't started. */
   secondsLeft: number | null
   signInUrl: string
+  /** Into the portal now (Continue pressed). */
+  onGo: () => void
 }
 
 /**
  * "Payment received" between the checkout and the Business Portal. The few seconds it's on
  * screen let the portal set up the new account, so the sign-in link lands straight in.
  */
-export default function PortalHandoff({ names, secondsLeft, signInUrl }: Props) {
+export default function PortalHandoff({ names, secondsLeft, signInUrl, onGo }: Props) {
   return (
     <div className="relative isolate overflow-auto flex-1">
       <GridBackground />
@@ -57,7 +59,7 @@ export default function PortalHandoff({ names, secondsLeft, signInUrl }: Props) 
           </p>
           <a
             href={signInUrl}
-            onClick={(e) => { e.preventDefault(); window.location.replace(signInUrl) }}
+            onClick={(e) => { e.preventDefault(); onGo() }}
             className="mt-3 flex w-full justify-center rounded-md bg-brand px-4 py-3 text-sm font-semibold text-white shadow-sm hover:bg-brand-dark"
           >
             Continue to my portal

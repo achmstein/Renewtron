@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { api } from '../api/client'
 import GridBackground from '../components/GridBackground'
 import SignStep from '../wizard/SignStep'
+import { FunnelStep, trackStep } from '../lib/tracking'
 
 /*
  * After paying on an Ontraport order form, the form sends the customer here
@@ -54,8 +55,19 @@ export default function WelcomePage() {
   }
 
   useEffect(() => {
-    if (signed && readyUrl) window.location.replace(readyUrl)
+    if (!signed || !readyUrl) return
+    trackStep(FunnelStep.PortalSent, { detail: 'Signed in automatically' })
+    window.location.replace(readyUrl)
   }, [signed, readyUrl])
+
+  // Couldn't sign them in for them: they're left with the portal's sign-in page button.
+  const trackedLoginShown = useRef(false)
+  const loginShown = signed && !readyUrl && view.kind === 'signIn'
+  useEffect(() => {
+    if (!loginShown || trackedLoginShown.current) return
+    trackedLoginShown.current = true
+    trackStep(FunnelStep.PortalLoginShown, { detail: contactId ? undefined : 'No contact id in the link' })
+  }, [loginShown, contactId])
 
   useEffect(() => {
     if (!contactId) return
@@ -112,7 +124,7 @@ export default function WelcomePage() {
                 Your order is in. You can follow your business name and renewal in your portal.
               </p>
               {view.loginUrl ? (
-                <a href={view.loginUrl} className="btn-primary mt-6 flex w-full justify-center rounded-md px-4 py-3 text-sm font-semibold shadow-sm">
+                <a href={view.loginUrl} onClick={() => trackStep(FunnelStep.PortalSent, { detail: 'Pressed Sign in to your portal' })} className="btn-primary mt-6 flex w-full justify-center rounded-md px-4 py-3 text-sm font-semibold shadow-sm">
                   Sign in to your portal
                 </a>
               ) : null}
